@@ -1,6 +1,8 @@
 import {runLab, defaults, presets} from "./lab.mjs";
 import {trials} from "./evidence.mjs";
 import {createJourney} from "./journey.mjs";
+import {mountRuntime} from "./runtime-player.mjs";
+import {recorded} from "./runtime-sample.mjs";
 
 const $=id=>document.getElementById(id);
 const names=["rtt-replay-lab","desktop-lending-guard","stage-gang-lab","multi-nic-path-selector","network-aware-placement","adaptive-workload-migration","dora-placement-planner","mesh-llm-bridge"];
@@ -79,6 +81,7 @@ function render(){
     return;
   }
   journey.show(result,document.querySelector("#presets [aria-pressed=true]")?.dataset.key);
+  if($("sim").hidden)journey.pause();
   const {routing:r,execution:e}=result, layers=r.job.requiredGiB, active=r.activePath;
   const chosen=labels[r.chosen];
   const place=e.mode==="split"?"雙機分層":e.mode==="single"?chosen+" 單機執行":"無法配置";
@@ -141,4 +144,21 @@ $("cpu").innerHTML=`<div class="row"><div><div class="eyebrow">單機 CPU　/　
  <p class="muted">此表為固定紀錄，不隨上方參數改變。時間包含本機 HTTP 往返，未計入啟動、載入與校準。這組小模型資料無法推算多機 GPU 效能。</p>
  <div class="row"><button id="evidence">↓ 實測紀錄 JSON</button><a href="https://github.com/jonathanttt/compute-lab-integration/blob/main/HARDWARE.md">在自己的電腦上重跑 ↗</a></div>`;
 $("evidence").onclick=()=>save("cpu-trials.json",trials);
-reset("split");
+const runtime=mountRuntime($("runtime"),recorded);
+$("download-run").onclick=()=>save("rust-cpu-run.json",recorded);
+function showMode(real){
+  $("real").hidden=!real;
+  $("sim").hidden=real;
+  $("show-real").setAttribute("aria-pressed",String(real));
+  $("show-sim").setAttribute("aria-pressed",String(!real));
+  if(real){
+    journey.pause();
+    runtime.play();
+  }else{
+    runtime.pause();
+    if(!state)reset("split");
+  }
+}
+$("show-real").onclick=()=>showMode(true);
+$("show-sim").onclick=()=>showMode(false);
+showMode(location.hash!=="#cpu" && location.hash!=="#sim");

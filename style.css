@@ -16,6 +16,14 @@ nav a:hover,.code:hover{background:var(--soft);text-decoration:none}
 nav a[aria-current]{background:#d9f5ed;color:#00664f}
 .code{gap:8px;color:var(--ink);border:1px solid var(--line);padding:7px 14px}
 .intro{padding:34px 0 26px}
+.lab-switch{padding-top:20px}
+.lab-switch [role=group]{display:flex;border-radius:12px;padding:3px;background:#e2eaed;gap:3px}
+.lab-switch button{padding:8px 15px}
+.lab-switch button[aria-pressed=false]{background:none;border-color:transparent}
+.rust-info{padding:18px 0;color:var(--muted);font-size:14px;line-height:1.8;border-bottom:1px solid var(--line)}
+.rust-info h2{color:var(--ink);font-size:16px;margin-bottom:4px}
+.rust-info code{color:var(--ink);font-size:13px}
+@media(max-width:620px){.lab-switch{padding-top:12px}.lab-switch [role=group]{width:100%}.lab-switch button{flex:1;padding:8px 2px;font-size:13px}}
 .tag,.eyebrow{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:1px}
 .tag{gap:9px}
 .tag span{width:8px;height:8px;background:#09a87f;border-radius:50%;box-shadow:0 0 0 4px #d6f1ea}

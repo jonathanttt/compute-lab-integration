@@ -6,6 +6,8 @@ node_modules/
 *.json
 !sources.json
 *.toml
+!Cargo.toml
+/target/
 *.yml
 *.yaml
 .env*

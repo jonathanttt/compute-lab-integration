@@ -126,6 +126,7 @@ export function createJourney(root, names) {
   el("replay").onclick=()=>{pause();enter(0);resume()};
 
   return {
+    pause,
     block(message){
       pause();steps=[];result=null;
       el("brief").textContent=message;

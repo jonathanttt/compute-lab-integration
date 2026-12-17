@@ -1,20 +1,23 @@
-# Compute Lab · Two-PC inference decisions
+# Compute Lab · Rust CPU inference and two-PC scheduling
 
-[Open the interactive demo](https://jonathanttt.github.io/compute-lab-integration/) · [Two-PC measurement guide](HARDWARE.md) · [CPU run data](evidence.mjs)
+[Watch a real CPU run](https://jonathanttt.github.io/compute-lab-integration/) · [Run Rust locally](RUST.md) · [Simulate two PCs](https://jonathanttt.github.io/compute-lab-integration/#sim) · [Two-PC measurement guide](HARDWARE.md)
 
-Can an idle remote GPU finish a request faster once network delay and queue time are counted? What if the model only fits across two machines? This repository connects eight small experiments and separates three kinds of evidence.
+Can a scheduler choose a worker from measurements and get a real answer back? The Rust controller starts two native llama.cpp processes on one PC, calibrates them, and sends one task to the lower estimated cost worker. The [saved run](runtime-sample.mjs) selected six CPU threads over two and generated “小安需要在週五前提交網路測試報告。” in 440.3 ms. The full run took 4.49 s including hashing, loading, calibration and cleanup.
+
+On Windows x64 with a Rust toolchain, run `.\run-cpu.ps1` to reproduce the experiment. The script can also use an existing binary. The default run temporarily downloads about 519 MB. Use the [offline option](RUST.md) to reuse local files.
 
 | Path | What runs | What the result establishes |
 | --- | --- | --- |
-| Browser or `demo.mjs` | A deterministic JavaScript policy with optional host snapshots and UDP samples | Scheduling decisions, including rejection and failure handling |
-| `cpu-lab.mjs` | Two local llama.cpp processes with one GGUF each | Real generation on the worker selected by the whole-request planner |
+| Rust `compute-lab cpu` | A local controller, two CPU workers and one complete chat request | Measured dispatch, generation, reply checks and shutdown |
+| JS simulation or `demo.mjs` | A deterministic policy with optional host snapshots and UDP samples | Scheduling decisions, including rejection and failure handling |
+| Earlier `cpu-lab.mjs` | Two local llama.cpp processes with a small story model | Real generation on the worker selected by the whole-request planner |
 | `measure.mjs --live` | A streaming request to a separately configured Mesh-LLM endpoint | Provider identity checks, response timings, optional stage counter changes |
 
-The public page runs entirely in the browser. Its CPU table is a saved measurement. No GPU worker runs on GitHub Pages. This project has not yet established a two-host GPU split.
+The public page replays saved CPU measurements or a local JSON import. All inference runs outside the browser. This project has not yet established a two-host GPU split.
 
 ## Follow one task through all eight experiments
 
-Open the demo and watch a single meeting note become a one-line action item. Choose a preset, pause at any numbered step, change the speed or jump to the outcome. Editing the parameters starts a new replay. Reduced-motion mode opens on the outcome.
+Select **JS · 雙機模擬** to watch a single meeting note become a one-line action item. Choose a preset, pause at any numbered step, change the speed or jump to the outcome. Editing the parameters starts a new replay. Reduced-motion mode opens this simulation on the outcome.
 
 1. The replay compares past network samples. The path selector evaluates current reachability and link scores.
 2. The desktop guard checks whether A can lend its GPU. The whole-model planner evaluates eligible hosts.
@@ -24,7 +27,7 @@ Open the demo and watch a single meeting note become a one-line action item. Cho
 
 The prompt and reference answer are fixed examples. The estimated transfer sizes are independent of their character counts. Packet motion, layer progress and text reveal are illustrations. No streaming timing is inferred. The one-PC llama.cpp measurement below the player used a different prompt.
 
-## Run locally
+## Run the JavaScript simulation locally
 
 Use Node.js 22. No npm dependencies or build step are required.
 
@@ -62,7 +65,7 @@ node preflight.mjs --out host.json
 
 The first command sends UDP packets over loopback with injected delays and drops. The last collects a local NVIDIA snapshot. The browser accepts the same files. Browser imports stay in the tab. New presets clear prior inputs. Snapshots are offline samples, and the operator must check freshness and confirm that the two files represent distinct machines. See [HARDWARE.md](HARDWARE.md) for LAN capture and live streaming.
 
-## Native CPU experiment
+## Earlier Node.js CPU experiment
 
 ```sh
 node cpu-lab.mjs /path/to/llama-server /path/to/stories15M-q4_0.gguf

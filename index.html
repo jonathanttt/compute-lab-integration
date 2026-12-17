@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="連接八個分散式運算實驗，從網路選路、GPU 借用、模型分層到回應驗證。">
-  <title>雙機推論實驗室 · Compute Lab</title>
+  <meta name="description" content="回放 Rust 在本機 CPU 上調度 llama.cpp 的實測紀錄，或切換到雙機 GPU 模擬，探索八個分散式運算實驗。">
+  <title>Rust 與 llama.cpp 推論實驗室 · Compute Lab</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2034%2034%22%20width%3D%2234%22%20height%3D%2234%22%20fill%3D%22none%22%20aria-hidden%3D%22true%22%3E%3Crect%20width%3D%2234%22%20height%3D%2234%22%20rx%3D%2210%22%20fill%3D%22%230f262e%22%2F%3E%3Cpath%20d%3D%22M7%2022l7-11%206%2011%207-11M7%2022h13%22%20stroke%3D%22%2365e2b6%22%20stroke-width%3D%222.2%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cg%20fill%3D%22%23fff%22%3E%3Ccircle%20cx%3D%227%22%20cy%3D%2222%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2211%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2222%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2227%22%20cy%3D%2211%22%20r%3D%222.5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -15,10 +15,34 @@
     <a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub <span aria-hidden="true">↗</span></a>
   </div></header>
   <main class="wrap">
-    <div class="intro row"><div><div class="tag"><span></span>09　/　整合實驗</div>
+    <div class="row lab-switch">
+      <div class="tag"><span></span>09　/　整合實驗</div>
+      <div role="group" aria-label="切換實驗模式">
+        <button id="show-real" aria-controls="real" aria-pressed="true">Rust · CPU 實測</button>
+        <button id="show-sim" aria-controls="sim" aria-pressed="false">JS · 雙機模擬</button>
+      </div>
+    </div>
+    <div id="real">
+      <div class="intro">
+        <h1>同一筆推論，Rust 會交給誰？</h1>
+        <p>一台電腦，兩個 llama.cpp 程序。看 Rust 如何比較 2 條與 6 條執行緒，再選一個完成任務。</p>
+      </div>
+      <section id="runtime" aria-label="Rust 單機推論實測回放"><p>載入實測紀錄中…</p></section>
+      <div class="row rust-info">
+        <div>
+          <h2>在自己的 CPU 上重跑</h2>
+          <p>內建紀錄使用 Qwen2.5 0.5B Instruct Q4_K_M。網頁只回放紀錄，匯入的檔案留在分頁內。</p>
+          <p>在 Windows 專案目錄執行 <code>.\run-cpu.ps1</code>，再從 <code>reports</code> 匯入新的 JSON。</p>
+        </div>
+        <div class="row"><button id="download-run">↓ 內建紀錄 JSON</button>
+          <a href="https://github.com/jonathanttt/compute-lab-integration/blob/main/RUST.md">執行方法與限制 ↗</a></div>
+      </div>
+    </div>
+    <div id="sim" hidden>
+    <div class="intro row"><div>
     <h1>一份會議紀錄，兩台電腦怎麼跑推論？</h1>
     <p>跟著同一筆任務，從收到請求、選路、分配 GPU，到核對回覆。網頁以模擬資料示範。</p></div>
-    <a class="cpuLink" href="#cpu">查看 llama.cpp 單機實測 ↓</a></div>
+    <a class="cpuLink" href="#cpu">查看早期 JS 單機實測 ↓</a></div>
     <div id="presets" class="row" role="group" aria-label="模擬情境"></div>
     <section id="journey" aria-label="逐步推論回放"></section>
     <div class="row details-label"><h2>決策報告與參數</h2><small>調整條件後，上方動畫會從頭重跑。</small></div>
@@ -38,6 +62,7 @@
       </aside>
     </div>
     <section class="panel stack" id="cpu"></section>
+    </div>
   </main>
   <footer class="wrap"><span>Compute Lab　/　jonathanttt</span><a href="https://github.com/jonathanttt/compute-lab-integration#readme">實驗方法與限制 ↗</a></footer>
   <script type="module" src="./view.mjs"></script>

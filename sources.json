@@ -1,0 +1,77 @@
+[
+  {
+    "source": "https://github.com/jonathanttt/rtt-replay-lab/blob/7e29846ab2dbc9da37f4511a023e782c5d513a5b/replay.mjs",
+    "file": "vendor/rtt-replay-lab/replay.mjs",
+    "sha256": "c8e4675f9d78550cccf9728c09e620b43e5e5d625678f51c954e952200d244fd"
+  },
+  {
+    "source": "https://github.com/jonathanttt/desktop-lending-guard/blob/75264536ed11319520710bf178a320ab4c88bd35/guard.mjs",
+    "file": "vendor/desktop-lending-guard/guard.mjs",
+    "sha256": "33a079f383b7a96cbb53925a0f5ccdcea72d67d48cc63bd4fd2b9469e6a4d8d1"
+  },
+  {
+    "source": "https://github.com/jonathanttt/stage-gang-lab/blob/ce4681db65f7d89360c810be47c748b925c63e66/planner.mjs",
+    "file": "vendor/stage-gang-lab/planner.mjs",
+    "sha256": "fa8aecf0f01986fc45c3b27155e37255cdc820bd4b60a648f4b4f568d531365b"
+  },
+  {
+    "source": "https://github.com/jonathanttt/stage-gang-lab/blob/ce4681db65f7d89360c810be47c748b925c63e66/gang.mjs",
+    "file": "vendor/stage-gang-lab/gang.mjs",
+    "sha256": "ac7e20f6d71cb34493aea18964884c1ed37a529d313d59d7028561f9670e50d9"
+  },
+  {
+    "source": "https://github.com/jonathanttt/multi-nic-path-selector/blob/db39c3b34f94f59f6dd4e23450e0d7d27030a3c7/selector.mjs",
+    "file": "vendor/multi-nic-path-selector/selector.mjs",
+    "sha256": "12047fb7beed36cd8c611c8953f0c15c279c4dc0a0d2a373ef7feac43203b040"
+  },
+  {
+    "source": "https://github.com/jonathanttt/network-aware-placement/blob/5437d6e913b1c94c37fc1b1159ebe7cd22ae9287/placement.mjs",
+    "file": "vendor/network-aware-placement/placement.mjs",
+    "sha256": "94cd3a5046568a56bf568e70eecf10397a996c3a19d2b2779bc0eb0a652ed2f4"
+  },
+  {
+    "source": "https://github.com/jonathanttt/adaptive-workload-migration/blob/34fb3e5750d34a49857a29a9edc8100ac7e52afd/migration.mjs",
+    "file": "vendor/adaptive-workload-migration/migration.mjs",
+    "sha256": "506fc30c23b63059243d507d34b6abec5c5efff51e0df245db5b948ecedb502e"
+  },
+  {
+    "source": "https://github.com/jonathanttt/dora-placement-planner/blob/de4ac4aabd31477116c73bc3c1d8897dd017df7f/planner.mjs",
+    "file": "vendor/dora-placement-planner/planner.mjs",
+    "sha256": "2a5e9cacd4569f683be6def87eee93fa6ac5d0ee92f753336cb21482d4848115"
+  },
+  {
+    "source": "https://github.com/jonathanttt/mesh-llm-bridge/blob/7eb6ef1cf4ae8a03414c292841719081344f1e52/bridge.mjs",
+    "file": "vendor/mesh-llm-bridge/bridge.mjs",
+    "sha256": "688aceef9907549c639d3fcd7184cf09e5e5af8b3e04fc4e1987b330a8f4d329"
+  },
+  {
+    "source": "https://github.com/jonathanttt/mesh-llm-bridge/blob/7eb6ef1cf4ae8a03414c292841719081344f1e52/topology.mjs",
+    "file": "vendor/mesh-llm-bridge/topology.mjs",
+    "sha256": "dcf9ad8e134833c398d7c2860acbae41d05d5346f30f40eb32faaaa936303ef0"
+  },
+  {
+    "source": "https://github.com/jonathanttt/multi-nic-path-selector/blob/db39c3b34f94f59f6dd4e23450e0d7d27030a3c7/transport.mjs",
+    "file": "vendor/multi-nic-path-selector/transport.mjs",
+    "sha256": "5c6028e7084936e8158f9288cbe0710970003e60914925a8408384ee4a463dc4"
+  },
+  {
+    "source": "https://github.com/jonathanttt/multi-nic-path-selector/blob/db39c3b34f94f59f6dd4e23450e0d7d27030a3c7/loopback.mjs",
+    "file": "vendor/multi-nic-path-selector/loopback.mjs",
+    "sha256": "eb2ee4c1e318c1481eb826d6d8ada5c9629cf8d7dd38e75fc81fd0349c760474"
+  },
+  {
+    "source": "https://github.com/jonathanttt/multi-nic-path-selector/blob/db39c3b34f94f59f6dd4e23450e0d7d27030a3c7/peer.mjs",
+    "file": "vendor/multi-nic-path-selector/peer.mjs",
+    "sha256": "85ac122c48938f1490dd140667d35642c5012f14a4195314a20c88eebbab3574"
+  },
+  {
+    "file": "vendor/multi-nic-path-selector/run.mjs",
+    "source": "https://github.com/jonathanttt/multi-nic-path-selector/blob/85eb28f3e44f29e333e78f461aa6d8cae206ce97/run.mjs",
+    "sha256": "025e1848972bece74fffc124fabd66022b0fee32659907102fa9b81f36f8b622"
+  },
+  {
+    "file": "vendor/multi-nic-path-selector/capture.mjs",
+    "source": "https://github.com/jonathanttt/multi-nic-path-selector/blob/85eb28f3e44f29e333e78f461aa6d8cae206ce97/capture.mjs",
+    "sha256": "ae2fcaaeaef2e7ccbd3b1d608bfe4d15676ed81d4629cd6c6ab6cd7d355dd5aa"
+  }
+]

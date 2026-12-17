@@ -1,0 +1,87 @@
+# Compute Lab · Two-PC inference decisions
+
+[Open the interactive demo](https://jonathanttt.github.io/compute-lab-integration/) · [Two-PC measurement guide](HARDWARE.md) · [CPU run data](evidence.mjs)
+
+Can an idle remote GPU finish a request faster once network delay and queue time are counted? What if the model only fits across two machines? This repository connects eight small experiments and separates three kinds of evidence.
+
+| Path | What runs | What the result establishes |
+| --- | --- | --- |
+| Browser or `demo.mjs` | A deterministic JavaScript policy with optional host snapshots and UDP samples | Scheduling decisions, including rejection and failure handling |
+| `cpu-lab.mjs` | Two local llama.cpp processes with one GGUF each | Real generation on the worker selected by the whole-request planner |
+| `measure.mjs --live` | A streaming request to a separately configured Mesh-LLM endpoint | Provider identity checks, response timings, optional stage counter changes |
+
+The public page runs entirely in the browser. Its CPU table is a saved measurement. No GPU worker runs on GitHub Pages. This project has not yet established a two-host GPU split.
+
+## Run locally
+
+Use Node.js 22. No npm dependencies or build step are required.
+
+```sh
+node --test
+node demo.mjs --preset split --out split-01
+node demo.mjs --preset remote
+node demo.mjs --preset jitter
+node measure.mjs --fixture
+```
+
+Use a fresh output directory. The split example writes a simulation report, a Dora descriptor, a topology lock and Mesh TOML. The configuration uses dynamic Dora nodes, placeholder model IDs and synthetic peers. The export format was checked with Dora v1.2.0 and Mesh-LLM v0.81.0.
+
+```sh
+dora validate --offline split-01/pinned.yml
+mesh-llm config validate --config-path split-01/mesh.toml --json
+```
+
+| Preset | Expected decision |
+| --- | --- |
+| `split` | Neither 12 nor 16 GiB fits 20 GiB. Plan 4 layers near and 16 far. |
+| `remote` | A 10 GiB job goes to the idle remote machine. |
+| `jitter` | Delay spikes move the selected path to Wi-Fi. At its modeled bandwidth, the same job stays near. |
+| `interrupted`, `down` | Losing one machine blocks the split before reservation. |
+| `warm`, `mismatch` | Cancel before dispatch on warmup failure, or reject a reply from the wrong provider. |
+| `migrate` | Place a small job near. For a subsequent checkpointable batch, restoring remotely saves an estimated 11 seconds. |
+
+## Real inputs
+
+```sh
+node vendor/multi-nic-path-selector/capture.mjs probes.json
+node demo.mjs --probes probes.json
+node preflight.mjs --out host.json
+```
+
+The first command sends UDP packets over loopback with injected delays and drops. The last collects a local NVIDIA snapshot. The browser accepts the same files. Browser imports stay in the tab. New presets clear prior inputs. Snapshots are offline samples, and the operator must check freshness and confirm that the two files represent distinct machines. See [HARDWARE.md](HARDWARE.md) for LAN capture and live streaming.
+
+## Native CPU experiment
+
+```sh
+node cpu-lab.mjs /path/to/llama-server /path/to/stories15M-q4_0.gguf
+```
+
+The runner starts two CPU processes bound to loopback. Each runs one calibration of eight tokens, in sequence. The planner estimates a 24-token request from the observed wall time plus 16 more decode steps. It dispatches one complete request to the selected worker. The runner stops the processes it started.
+
+On one Windows x64 machine, all five runs selected two threads over one. The warm final requests generated 24 tokens in 18.804, 16.715, 20.069, 21.289 and 19.496 ms. Median wall time was **19.496 ms**, including loopback HTTP and excluding startup, model loading and calibration. The prompt was `Once upon a time`. The [records](evidence.mjs) store two projections and one actual time per run. Only the chosen worker received the final request, so this sample cannot quantify speedup or validate the counterfactual.
+
+Reproduction inputs are external and are not redistributed.
+
+- [llama.cpp b13418](https://github.com/ggml-org/llama.cpp/releases/tag/b13418) Windows CPU x64 ZIP, SHA-256 `04e64b1c07fb7ef70a332fcb6ed44accbc444ef56600b3b4046cfdbf870d36b9`
+- [stories15M-q4_0.gguf](https://huggingface.co/ggml-org/models-moved/tree/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas), SHA-256 `66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739`
+
+## How the eight experiments connect
+
+1. [rtt-replay-lab](https://github.com/jonathanttt/rtt-replay-lab) compares past path policies on paired samples. This diagnostic has no vote in live path selection.
+2. [desktop-lending-guard](https://github.com/jonathanttt/desktop-lending-guard) checks near-host eligibility with a foreground and power scenario.
+3. [stage-gang-lab](https://github.com/jonathanttt/stage-gang-lab) plans contiguous stages and checks all reservations and warmups together.
+4. [multi-nic-path-selector](https://github.com/jonathanttt/multi-nic-path-selector) selects the remote path from a rolling RTT and loss window.
+5. [network-aware-placement](https://github.com/jonathanttt/network-aware-placement) ranks eligible whole-model workers, including the real CPU dispatch path.
+6. [adaptive-workload-migration](https://github.com/jonathanttt/adaptive-workload-migration) estimates whether moving a later batch job pays for its checkpoint and warmup.
+7. [dora-placement-planner](https://github.com/jonathanttt/dora-placement-planner) pins the chosen stage graph to example machines in a Dora descriptor.
+8. [mesh-llm-bridge](https://github.com/jonathanttt/mesh-llm-bridge) builds the illustrative topology lock and verifies the target provider.
+
+The [source manifest](sources.json) pins copied modules to Git commits and SHA-256 digests. Tests check the local copies. Updating an independent demo does not silently change the integrated policy.
+
+## Modeling limits
+
+- Each synthetic layer consumes 1 GiB. Real layer sizes, KV cache, workspace and GPU kernels depend on the model and runtime. The whole-model planner gets first choice. Split planning runs only if no eligible machine fits. This is a heuristic, with no global optimality guarantee.
+- Stage timing covers modeled stage work and boundary transfer. Whole-request timing also includes client traffic and queueing. The two numbers answer different questions.
+- RTT and missed probes drive path selection. Throughput remains an assumption. A relay is an input path, with no discovery or arbitrary multi-hop routing. Transport retransmissions, interference and changing contention are not simulated in detail.
+- Migration compares a separate checkpointable workload. It moves no KV cache. Desktop load, power and disk policy inputs are illustrative. Always obtain permission from host owners before a real trial.
+- The Mesh fixture checks the HTTP contract locally. The optional live probe does not provision a cluster. Seeing a provider ID or aggregate stage counters alone cannot establish physical host count or GPU execution.

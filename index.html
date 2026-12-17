@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="連接八個分散式運算實驗，從網路選路、GPU 借用、模型分層到回應驗證。">
+  <title>雙機推論實驗室 · Compute Lab</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2034%2034%22%20width%3D%2234%22%20height%3D%2234%22%20fill%3D%22none%22%20aria-hidden%3D%22true%22%3E%3Crect%20width%3D%2234%22%20height%3D%2234%22%20rx%3D%2210%22%20fill%3D%22%230f262e%22%2F%3E%3Cpath%20d%3D%22M7%2022l7-11%206%2011%207-11M7%2022h13%22%20stroke%3D%22%2365e2b6%22%20stroke-width%3D%222.2%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cg%20fill%3D%22%23fff%22%3E%3Ccircle%20cx%3D%227%22%20cy%3D%2222%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2211%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2222%22%20r%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2227%22%20cy%3D%2211%22%20r%3D%222.5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header><div class="wrap mast">
+    <a class="brand" href="https://github.com/jonathanttt" aria-label="jonathanttt on GitHub"><svg viewBox="0 0 34 34" width="34" height="34" fill="none" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#0f262e"/><path d="M7 22l7-11 6 11 7-11M7 22h13" stroke="#65e2b6" stroke-width="2.2" stroke-linejoin="round"/><g fill="#fff"><circle cx="7" cy="22" r="2.5"/><circle cx="14" cy="11" r="2.5"/><circle cx="20" cy="22" r="2.5"/><circle cx="27" cy="11" r="2.5"/></g></svg>Compute Lab</a>
+    <nav aria-label="實驗選單"><a href="../rtt-replay-lab/"><span>01</span>路徑延遲</a><a href="../desktop-lending-guard/"><span>02</span>桌機借用</a><a href="../stage-gang-lab/"><span>03</span>模型分層</a><a href="../multi-nic-path-selector/"><span>04</span>多網卡切換</a><a href="../network-aware-placement/"><span>05</span>網路選機</a><a href="../adaptive-workload-migration/"><span>06</span>工作遷移</a><a href="../dora-placement-planner/"><span>07</span>Dora 部署</a><a href="../mesh-llm-bridge/"><span>08</span>推論驗證</a></nav>
+    <a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub <span aria-hidden="true">↗</span></a>
+  </div></header>
+  <main class="wrap">
+    <div class="intro row"><div><div class="tag"><span></span>COMPUTE LAB　/　整合實驗</div>
+    <h1>兩台電腦，模型怎麼分？</h1>
+    <p>先試單機，再看分層。改變網路、負載與可借顯存，追蹤每次決策。</p></div>
+    <a class="cpuLink" href="#cpu">查看 llama.cpp 單機實測 ↓</a></div>
+    <div id="presets" class="row" role="group" aria-label="模擬情境"></div>
+    <div class="workspace">
+      <section id="report" class="stack" aria-live="polite" aria-label="模擬結果"><p>載入中…</p></section>
+      <aside class="panel stack">
+        <div class="row"><h2>模擬參數</h2><button id="reset">重設</button></div>
+        <div id="knobs" class="stack"></div>
+        <details id="files"><summary>匯入本機量測</summary>
+          <p class="muted">JSON 僅在此分頁讀取。快照會取代顯存預算，預留 2 GiB。RTT 不會改寫頻寬。選情境會清除匯入資料。</p>
+          <label>近端主機 A<input id="near" type="file" accept=".json"></label>
+          <label>遠端主機 B<input id="far" type="file" accept=".json"></label>
+          <label>UDP 探測紀錄<input id="trace" type="file" accept=".json"></label>
+          <a href="https://github.com/jonathanttt/compute-lab-integration/blob/main/HARDWARE.md">雙機量測指南 ↗</a>
+        </details>
+        <p class="muted">網頁只模擬決策，即使匯入量測也不會連線到你的電腦或呼叫 GPU。</p>
+      </aside>
+    </div>
+    <section class="panel stack" id="cpu"></section>
+  </main>
+  <footer class="wrap"><span>Compute Lab　/　jonathanttt</span><a href="https://github.com/jonathanttt/compute-lab-integration#readme">實驗方法與限制 ↗</a></footer>
+  <script type="module" src="./view.mjs"></script>
+</body>
+</html>

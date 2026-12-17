@@ -1,0 +1,15 @@
+node_modules/
+*.gguf
+*.exe
+*.dll
+*.log
+*.json
+!sources.json
+*.toml
+*.yml
+*.yaml
+.env*
+private/
+reports/
+*.etl
+*.pcap*

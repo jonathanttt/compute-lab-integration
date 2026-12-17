@@ -45,9 +45,9 @@ async function demo(args) {
     if(e.descriptor)await save('pinned.yml',e.descriptor);
     if(e.lock){await save('lock.json',e.lock);await save('mesh.toml',e.toml)}
   }
-  console.log(JSON.stringify({simulation:true,inputs:report.inputs,path:r.activePath,history:r.replay.windows,
+  console.log(JSON.stringify({simulation:true,prompt:e.prompt,inputs:report.inputs,path:r.activePath,history:r.replay.windows,
     desktop:r.guard.action,eligible:r.eligible,single:r.chosen,mode:e.mode,stages:e.stages,
     status:e.status,events:e.events,dispatched:e.dispatched,verified:e.verified,
-    migration:e.migration?.action??e.migrationReason},null,2));
+    migration:e.migration?.action??e.migrationReason,response:e.response},null,2));
 }
 demo(process.argv.slice(2)).catch(e=>{console.error(e.code??(e instanceof SyntaxError?"INVALID_JSON":e.message));process.exitCode=1});

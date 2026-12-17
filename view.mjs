@@ -1,5 +1,6 @@
 import {runLab, defaults, presets} from "./lab.mjs";
 import {trials} from "./evidence.mjs";
+import {createJourney} from "./journey.mjs";
 
 const $=id=>document.getElementById(id);
 const names=["rtt-replay-lab","desktop-lending-guard","stage-gang-lab","multi-nic-path-selector","network-aware-placement","adaptive-workload-migration","dora-placement-planner","mesh-llm-bridge"];
@@ -15,6 +16,7 @@ const switches={net:["網路狀況",{normal:"穩定",jitter:"有線延遲突增"
   providerFault:["服務端回應",{ok:"符合指定節點",wrong:"其他節點回應",missing:"來源不明",offline:"節點離線",gone:"HTTP 409",empty:"缺少內容",model:"模型不符"}]};
 const units=Object.fromEntries(fields.map(([id,,unit])=>[id,unit]));
 let state, files, reading, generation=0;
+const journey=createJourney($("journey"),names);
 $("presets").innerHTML=Object.entries(scenario).map(([id,name])=>`<button id="preset-${id}" data-key="${id}">${name}</button>`).join("");
 $("knobs").innerHTML=fields.map(([id,title,,min,max,step])=>
   `<label><span class="row">${title}<output id="out-${id}" for="${id}"></output></span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}"></label>`).join("")+
@@ -67,14 +69,16 @@ function render(){
     if($(id).disabled&&id!=="net")$("out-"+id).textContent="取自檔案";
   }
   const panel=$("report");
-  if(reading.size){panel.innerHTML='<div class="panel">讀取檔案中…</div>';return}
+  if(reading.size){journey.block("讀取檔案中…");panel.innerHTML='<div class="panel">讀取檔案中…</div>';return}
   let result;
   try{result=runLab(state,files)}
   catch(e){
     const issue=/^(WINDOWS_CODE_\d{1,3}|INSUFFICIENT_FREE_MEMORY|INVALID_PROBES|HOST_NOT_READY)$/.test(e.message)?e.message:"INVALID_INPUT";
+    journey.block("已停止規劃 · "+issue+"。請檢查匯入檔案或點選上方情境重設。");
     panel.innerHTML=`<div class="panel stack"><h2>已停止規劃</h2><p>${issue}</p><p>請確認主機可用、顯存足夠，並使用測試工具產生的 JSON。可重新選檔，或按「重設」清除全部資料。</p></div>`;
     return;
   }
+  journey.show(result,document.querySelector("#presets [aria-pressed=true]")?.dataset.key);
   const {routing:r,execution:e}=result, layers=r.job.requiredGiB, active=r.activePath;
   const chosen=labels[r.chosen];
   const place=e.mode==="split"?"雙機分層":e.mode==="single"?chosen+" 單機執行":"無法配置";
@@ -114,7 +118,7 @@ function render(){
       ${row(5,"整機選擇",rates)}
       ${row(3,"分層預約",e.stages.length?place+" · "+(e.ready?"暖機通過":"暖機未通過")+" · 已釋放資源":"未預約任何主機。")}
       ${row(7,"部署計畫",e.descriptor?"已產生 "+e.stages.length+" 個 Dora 節點"+(e.lock?"與 Mesh 分層設定。":"。"):"無配置可匯出。")}
-      ${row(8,"推論驗證",e.verified?"模擬回應與指定節點相符。":(e.dispatched?"拒收回應。":"未送出請求。")+" "+e.reason)}
+      ${row(8,"推論驗證",e.verified?"已核對來源。模擬回覆「"+e.response+"」":(e.dispatched?"拒收回應。":"未送出請求。")+" "+e.reason)}
       ${row(6,"工作遷移",m?"後續批次任務建議"+how+"，預估節省 "+fmt(m.savedSeconds)+" 秒。":e.mode==="split"?"模型無法放進單台主機，略過整機遷移。":"不適用 · "+e.migrationReason)}
       </ol>
       <details><summary>查看有線 RTT 與事件紀錄</summary>

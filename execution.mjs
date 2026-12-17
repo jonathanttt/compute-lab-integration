@@ -7,6 +7,9 @@ import { prepare, verify } from "./vendor/mesh-llm-bridge/bridge.mjs";
 
 // These are synthetic endpoint identities, never read from the user's machines.
 const endpoint = { near: "11".repeat(32), far: "22".repeat(32) };
+// One item in a batch of meeting notes. Both messages are fixed test data.
+const prompt = "把會議紀錄整理成一行待辦。小安負責網路測試，報告週五前交。";
+const sampleAnswer = "小安週五前交網路測試報告。";
 const positive = n => Number.isFinite(n) && n > 0;
 
 function allowed(routing, worker) {
@@ -69,6 +72,7 @@ function providerCheck(result, fault, size) {
       id: fault === "model" ? model + "-stale" : model, kind: "llm",
       providers: [{ provider_id: target, workload_class: "causal_generation", available: fault !== "offline" }],
     }, model, target);
+    request.body.messages = [{role:"user", content:result.prompt}];
   } catch (error) {
     result.status = "PROVIDER_FAILED";
     result.reason = error.message;
@@ -80,13 +84,14 @@ function providerCheck(result, fault, size) {
     servedBy: fault === "missing" ? null :
       fault === "wrong" ? endpoint[id === "near" ? "far" : "near"] : target,
     body: { choices: fault === "empty" ? [] :
-      [{ message: { role: "assistant", content: "Synthetic response" } }] },
+      [{ message: { role: "assistant", content: sampleAnswer } }] },
   };
   result.provider = { target, model, servedBy: reply.servedBy, httpStatus: reply.status };
   result.dispatched = true;
   result.events.push("SIMULATED_REQUEST");
   try {
-    verify(request, reply);
+    const checked = verify(request, reply);
+    result.response = checked.text;
     result.verified = true;
     result.status = "SERVED";
     result.reason = "VERIFIED";
@@ -123,6 +128,7 @@ export function execute(input, routing) {
   if (!["ok", "wrong", "missing", "gone", "empty", "model", "offline"].includes(fault))
     throw Error("INVALID_FAULT");
   const result = {
+    prompt, response: null,
     mode: "none", status: "REJECTED", reason: "", stages: [], planMs: null,
     descriptor: null, lock: null, toml: null,
     ready: false, dispatched: false, verified: false, provider: null,

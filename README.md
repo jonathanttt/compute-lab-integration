@@ -12,6 +12,18 @@ Can an idle remote GPU finish a request faster once network delay and queue time
 
 The public page runs entirely in the browser. Its CPU table is a saved measurement. No GPU worker runs on GitHub Pages. This project has not yet established a two-host GPU split.
 
+## Follow one task through all eight experiments
+
+Open the demo and watch a single meeting note become a one-line action item. Choose a preset, pause at any numbered step, change the speed or jump to the outcome. Editing the parameters starts a new replay. Reduced-motion mode opens on the outcome.
+
+1. The replay compares past network samples. The path selector evaluates current reachability and link scores.
+2. The desktop guard checks whether A can lend its GPU. The whole-model planner evaluates eligible hosts.
+3. If neither host fits, the stage planner searches contiguous splits. The deployment planner validates the selected assignments. All reserved stages must acknowledge warmup.
+4. The simulated provider replies through the first stage. The bridge checks HTTP status, the served-by identity and the message. Only a verified fixture can populate `execution.response`. Failed runs omit steps they never reached.
+5. After release, the migration estimator checks a separate, checkpointable follow-up batch. The completed inference stays on its original assignment.
+
+The prompt and reference answer are fixed examples. The estimated transfer sizes are independent of their character counts. Packet motion, layer progress and text reveal are illustrations. No streaming timing is inferred. The one-PC llama.cpp measurement below the player used a different prompt.
+
 ## Run locally
 
 Use Node.js 22. No npm dependencies or build step are required.

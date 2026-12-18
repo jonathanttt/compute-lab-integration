@@ -1,11 +1,8 @@
 [CmdletBinding()]
-param([switch]$IncludeScreeps)
+param()
 $ErrorActionPreference='Stop'
 $dest=Join-Path $env:LOCALAPPDATA 'CodexCompute'
 $files=@('Run.ps1','OpenVino.ps1','check_devices.py','VERSION')
-if ($IncludeScreeps) {
-    $files+=@('screeps\Start-Economy.ps1','screeps\fast-economy.cjs','screeps\replay_pairs.py')
-}
 $backup=Join-Path $dest ('backups\'+[guid]::NewGuid().ToString('N'))
 foreach ($file in $files) {
     $source=Join-Path $PSScriptRoot $file

@@ -174,30 +174,23 @@ const names={DRAIN:"預留交班時間",FOREGROUND:"前景時段",OVERRUN:"前�
 
 
 const template=`<style>
-.bp-view{--jade:#6ce8c5;--sky:#a3cbff;--dim:#bdd8de;--warn:#ffc28e;overflow-wrap:anywhere}
+.bp-view{overflow-wrap:anywhere}
 .bp-view .bp-tools{margin:10px 0 12px}
 .bp-view .bp-tools button{font-size:13px;padding:7px 10px}
 #bp-source{color:var(--accent);font-weight:650}
 #bp-error{color:var(--orange);padding-bottom:10px}
 .bp-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px}
-#bp-title{font-size:clamp(22px,2.7vw,29px);margin-top:6px}
-#bp-scene{display:flex;flex-direction:column;justify-content:center;gap:11px;min-height:287px;flex:1;padding:12px 0}
+#bp-scene{display:flex;flex-direction:column;justify-content:center;gap:11px;min-height:287px;flex:1}
 #bp-scene .row{gap:6px}
 #bp-scene .j-card{padding:11px 13px}
 #bp-scene .j-bar{margin-top:9px}
 #bp-scene .j-bar i.far{background:var(--sky)}
 #bp-why{min-height:108px}
 #bp-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-#bp-list button{display:flex;gap:7px;align-items:center;text-align:left;font-size:13px;padding:7px 9px;background:var(--soft);border:1px solid transparent}
 #bp-list button:last-child{grid-column:span 2}
-#bp-list button:hover{border-color:#76c3aa}
-#bp-list span{font:12px ui-monospace,monospace}
-#bp-list [aria-current=step]{background:var(--accent);color:white}
 #bp-meter{display:flex;gap:4px;margin-bottom:16px}
 #bp-meter i{flex:1;height:5px;border-radius:3px;background:#ffffff24;overflow:hidden}
 #bp-meter i:before{content:"";display:block;height:100%;background:var(--jade);transform-origin:left;transform:scaleX(var(--p,0))}
-#bp-play,#bp-play:hover{background:#a5f4db;color:#10343f;min-width:74px}
-#bp-speed{width:auto;color-scheme:dark;background:#224652;color:white;font-size:13px;border-color:#ffffff4d;padding:8px 7px}
 #bp-scene table{font-size:13px}
 #bp-scene td,#bp-scene th{border-color:#ffffff24;padding:4px 3px}
 #bp-scene th{color:var(--dim)}
@@ -228,7 +221,7 @@ const template=`<style>
 #bp-inspect{margin-top:15px}
 #bp-inspect summary{color:var(--accent)}
 #bp-inspect ol{display:grid;grid-template-columns:1fr 1fr;padding:0;gap:10px;list-style:none;margin-bottom:0}
-#bp-inspect li{font-size:13px;padding:12px;border:1px solid var(--line);border-radius:10px;background:white;min-width:0}
+#bp-inspect li{font-size:13px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
 #bp-inspect p{margin-top:6px;white-space:pre-wrap}
 @media(max-width:880px){
   .bp-grid{grid-template-columns:minmax(0,1fr);gap:10px}
@@ -238,9 +231,6 @@ const template=`<style>
 @media(max-width:640px){
   #bp-inspect ol{grid-template-columns:minmax(0,1fr)}
   #bp-list{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #bp-speed{font-size:12px;padding:7px}
-  #bp-play{min-width:60px}
-  #bp-title{font-size:21px}
   .bp-line{grid-template-columns:49px minmax(0,1fr) 52px;gap:5px;font-size:12px}
   #bp-scene table,#bp-answers button{font-size:12px}
   #bp-scene td,#bp-scene th{padding:5px 1px}

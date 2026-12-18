@@ -93,13 +93,12 @@ export function runtimeSteps(record) {
 
 // Only this literal template uses HTML. Report strings are always text nodes.
 const template=`<style>
-  .rp-player{--jade:#6ce8c5;--sky:#a3cbff;--dim:#bdd8de;overflow-wrap:anywhere}
+  .rp-player{overflow-wrap:anywhere}
   .rp-tools{margin:8px 0 12px;gap:8px}
   .rp-tools button{font-size:13px;padding:7px 10px}
   #rp-source{font-weight:650;color:var(--accent)}
   #rp-error{color:var(--orange);margin-bottom:12px}
   .rp-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px}
-  #rp-title{font-size:clamp(23px,2.6vw,30px);margin:5px 0}
   #rp-scene{display:flex;flex-direction:column;justify-content:center;gap:13px;min-height:245px;flex:1}
   #rp-scene .j-message{white-space:pre-wrap;max-height:8em;overflow:auto}
   #rp-scene .j-bar{margin-top:9px;height:10px}
@@ -108,22 +107,16 @@ const template=`<style>
   #rp-scene .j-card .row{gap:4px}
   .rp-probes{display:flex;align-items:flex-end;gap:5px;height:42px;margin-top:7px;border-bottom:1px solid #ffffff25}
   .rp-probes i{flex:1;border-radius:4px 4px 0 0;background:var(--jade);transform-origin:bottom}
-  .rp-probes i.miss{background:#ffc28e}
+  .rp-probes i.miss{background:var(--warn)}
   .rp-wire{flex:1;min-width:45px;text-align:center}
   .rp-wire .j-track{margin:10px 0 22px}
   #rp-scene .j-flow{gap:10px}
   #rp-scene .j-flow b{display:block;margin-top:4px;color:var(--jade)}
-  #rp-why{min-height:105px;font-size:15px}
+  #rp-why{min-height:105px}
   #rp-steps{padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;list-style:none}
-  #rp-steps button{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 10px;color:var(--muted);background:#f4f7f8;width:100%;border:1px solid transparent;font-size:14px}
-  #rp-steps span{font:12px ui-monospace,monospace}
-  #rp-steps button:hover{border-color:#81c0ab}
-  #rp-steps button[aria-current]{background:var(--accent);color:#fff}
   #rp-meter{display:flex;gap:4px;margin:15px 0}
   #rp-meter i{flex:1;height:4px;background:#ffffff24;border-radius:4px;overflow:hidden}
   #rp-meter i:before{content:"";display:block;height:100%;background:var(--jade);transform-origin:left;transform:scaleX(var(--progress,0))}
-  #rp-play,#rp-play:hover{background:#a5f4db;color:#10343f;min-width:74px}
-  #rp-speed{width:auto;color-scheme:dark;background:#224652;color:white;font-size:13px;border-color:#ffffff4d;padding:8px 7px}
   @media(max-width:880px){
     .rp-grid{grid-template-columns:minmax(0,1fr);gap:10px}
     #rp-steps{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -131,9 +124,8 @@ const template=`<style>
   }
   @media(max-width:640px){
     #rp-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
-    #rp-steps button,#rp-speed{font-size:12px;gap:5px;padding:7px}
+    #rp-steps button{font-size:12px;gap:5px;padding:7px}
     #rp-why{font-size:14px;padding:10px}
-    #rp-play{min-width:58px}
     #rp-scene{gap:9px;min-height:225px}
     .rp-tools{font-size:14px}
   }

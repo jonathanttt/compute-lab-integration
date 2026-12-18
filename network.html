@@ -8,6 +8,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./network.css">
+<link rel="stylesheet" href="./race-panel.css">
 </head>
 <body>
 <header><div class="wrap mast"><div class="row">
@@ -16,16 +17,18 @@
   <div class="row"><a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub ↗</a></div></div></header>
 <main class="wrap">
   <div id="net-stats"></div>
+  <div id="race-stats" class="race-only" aria-label="GPU F 當前狀態"></div>
   <div class="row case-row">
-    <div class="row" id="scale" role="group" aria-label="拓樸規模"><button id="small">8 台 · 雙區</button><button id="campus">17 台 · 園區</button></div>
+    <div class="row" id="scale" role="group" aria-label="拓樸與實驗"><button id="small">8 台 · 雙區</button><button id="campus">17 台 · 園區</button><button id="open-race" aria-pressed="false">GPU 爭用</button></div>
     <div id="cases" class="row" role="group" aria-label="網路情境"></div>
+    <span class="race-only race-caption">17 台園區　·　A 與 M 同時看見 F 的剩餘顯存，各要 16 GiB</span>
     <button id="reset" title="還原情境" aria-label="還原情境"><svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true"><path d="M4 3v6h6M4 9a8.5 8.5 0 1 1 0 6"/></svg>還原</button>
   </div>
   <div class="net-grid">
     <section>
       <div id="map-box">
         <div class="row map-top">
-          <div class="row"><h2>網路拓樸</h2><span id="route-title"></span></div>
+          <div class="row"><h2 id="map-title">網路拓樸</h2><span id="route-title"></span></div>
           <div class="row map-actions"><button id="toggle">▶ 播放</button>
           <select id="speed" aria-label="速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
             <button id="expand" aria-pressed="false">⛶ 放大檢視</button></div>
@@ -37,17 +40,19 @@
             <div id="vertices"></div>
           </div></div>
           <div class="row map-tail"><p id="path"></p>
+            <div class="race-only race-key"><span>A 派工</span><span>M 派工</span><span>共用路段</span></div>
             <div class="row net-key"><span>有線</span><span>Wi-Fi</span><span>WAN</span><span>停用</span></div>
           </div>
           <div id="frame"><i></i></div>
         </div>
         <div class="row net-buttons"><span id="model-tag"></span>
-          <div><button id="whole" aria-pressed="false">整批播放</button><button id="restart">重播</button><button id="back">上一筆</button><button id="next">下一筆</button></div></div>
+          <div><button id="whole" aria-pressed="false">整批播放</button><button id="restart">重播</button><button id="back">上一筆</button><button id="next">下一筆</button><button id="race-end" class="race-only">看結果</button></div></div>
       </div>
       <p id="brief"></p>
       <div id="jobs" role="group" aria-label="派工順序"></div>
       <div class="tip" id="explain" aria-live="polite"></div>
     </section>
+    <aside id="race-side" class="panel race-only"></aside>
     <aside class="panel net-side">
       <div class="row side-tabs"><button id="models" aria-pressed="true">模型目錄</button><button id="settings" aria-pressed="false">拓樸設定</button></div>
       <div id="catalog"></div>
@@ -67,6 +72,17 @@
       <p class="map-hint">點選主機或線路可調整設定。所有資料均為模擬。</p>
     </aside>
   </div>
+  <section id="race-detail" class="race-only"></section>
+  <section class="panel race-only race-method">
+    <div class="row"><h2>這次比較了什麼？</h2><button id="save-race">下載四組事件 JSON</button></div>
+    <p>固定 17 台園區，兩個獨立排程器讀到同一份快照。F 原有 80 GiB，這次只開放 24 或 32 GiB。每個工作占一個 16 GiB 的槽。改變策略可停在同一時間點比較。</p>
+    <details><summary>事件、路徑與限制</summary>
+      <p>承諾是排程器已答應的需求，預約是分配器仍持有的容量，核准是執行端已同意啟動的需求。核准超額可能導致記憶體配置失敗。本模擬沒有使用實體 GPU。</p>
+      <p>圖中兩條路徑由預設園區拓樸計算。動畫依事件放慢，抵達時間固定，與路線耗時分開。M 只重試一次。觀察期內沒有工作完結，正常啟動會持續續租。</p>
+      <p>租約在分配器到期。啟用 fencing 後，F 會拒絕同一個槽上比已見權杖更舊的指令。把容量改成 32 GiB，讓 M 使用另一個槽，就能看到僅靠權杖無法檢查到期時間。</p>
+      <div id="race-paths"></div>
+    </details>
+  </section>
   <section class="panel rank">
     <div class="row"><h2 id="rank-title">候選主機</h2><button id="save-net">下載這批模擬 JSON</button></div>
     <p class="muted">從這筆送出開始計時，單位為 ms。網路含去回傳輸、線路排隊及重送。節點排隊另計。</p>

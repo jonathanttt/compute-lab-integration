@@ -33,6 +33,25 @@ Start each comparison from the named preset with seed 42. Follow the same task a
 | 跨區斷線 | R2 is offline. Compare unreachable hosts E–H with a reachable worker denied by a resource limit. |
 | 借用限制 | Only H passes initially. Change the batch UTC hour from 6 to 14, bringing E into its local 09:00–17:00 window. |
 
+## Two schedulers, one GPU
+
+[Open GPU 爭用](https://jonathanttt.github.io/compute-lab-integration/network.html#race). This separate campus preset gives A and M the same snapshot of F, an 80 GiB host offering 24 GiB. Each scheduler wants a 16 GiB slot. The map computes the two upload paths for a 1 kB message on the default campus and highlights the shared hops. A fixed event trace controls time so changing policy preserves all arrival times. Selecting a preset resets the topology editor.
+
+Click **看結果** or pause at 510 ms. Switch strategies at that instant, then revisit 20 and 320 ms. The table shows current values and the final outcome for each strategy. The JSON export contains all four runs.
+
+| Strategy | At 20 ms | At 320 ms | At 510 ms |
+| --- | --- | --- | --- |
+| Independent decisions | The two local promises total 32 GiB. | F has approved M. | A arrives, bringing approved demand to 32 GiB. |
+| Atomic reservation | M cannot claim a slot. | M retries while F is idle. A still holds the slot. | A starts. M is waiting. |
+| Reservation with a 300 ms lease | M waits. | A's unused grant expired at 310 ms. M takes it. | F accepts A's delayed command too. |
+| Lease with per-slot fencing | M waits. | F has seen M's token 2 for the reused slot. | F rejects A's token 1. |
+
+The allocator can expire a grant without withdrawing a message in flight. Here the worker accepts a start without validating the lease clock. Fencing only rejects generations older than the maximum already accepted on that slot. With 32 GiB, M gets a different slot. A's expired instruction can still pass the generation check. Try 100 ms instead of 500 ms for a timely A. Running jobs renew their grants through 520 ms. No job completes during this trace.
+
+Promises measure scheduling decisions, holds measure valid grants, and approvals measure attempted GPU demand. The excess is the greater of promises or approvals minus capacity, floored at zero. An actual allocation may fail. This simulation omits device execution, network-derived delivery times, persistence across restarts, duplicate suppression and simultaneous writes to a real coordinator.
+
+[Engine](gpu-race.mjs) · [Event tests](gpu-race.test.mjs) · [Map and clock](race-player.mjs) · [Route tests](race-player.test.mjs)
+
 ## How a request is placed
 
 Each task arrives on a virtual clock. The simulator knows a seeded snapshot of each link for this task, including its jitter and retransmissions, before selecting a host. A stream keyed by seed, task index and link ID keeps unrelated links comparable across edits.

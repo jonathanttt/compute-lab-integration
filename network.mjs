@@ -5,6 +5,7 @@ import {campus,campusPositions} from "./campus.mjs";
 import {mountCatalog} from "./net-catalog.mjs";
 import {mountStats} from "./net-stats.mjs";
 import {icon,moveMarker,atTime} from "./mesh-map.mjs";
+import {mountRacePlayer} from "./race-player.mjs";
 
 const $=id=>document.getElementById(id);
 const add=(parent,tag,text="",className="")=>{
@@ -30,6 +31,8 @@ const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const narrow=matchMedia("(max-width:670px)");
 let state,cfg,report,scenario,part,index,refresh,paths,phases,dot,worker;
 let playing=false,frame,progress=0,then=0;
+let racing=false;
+const race=mountRacePlayer();
 
 function controls(){
   $("toggle").textContent=playing?"Ⅱ 暫停":"▶ 播放";
@@ -99,7 +102,9 @@ function coords(id){
 }
 function draw(job,r){
   const box=$("map");box.replaceChildren();$("vertices").replaceChildren();
-  const w=box.clientWidth,h=box.clientHeight;
+  // A responsive grid can be zero-width for one resize notification.
+  // ResizeObserver repeats the draw when the column expands again.
+  const w=Math.max(1,box.clientWidth),h=Math.max(1,box.clientHeight);
   const pixel=id=>{const [x,y]=coords(id);return [w*x/100,h*y/100]};
   $("canvas").classList.toggle("compact",large&&(w<695||h<450));
   paths=new Map();
@@ -128,10 +133,10 @@ function draw(job,r){
       const t=svg("text",{x:(x+u+2*mx)/4,y:(y+v+2*my)/4-6,"text-anchor":"middle","font-size":12,fill:"#ffcc9c","pointer-events":"none"},g);
       t.textContent=off?"×":nice(e.mbps)+" Mbps";
     }
-    hit.onclick=()=>inspect(e.id);
+    if(!racing)hit.onclick=()=>inspect(e.id);
     paths.set(e.id,{line:path,length:path.getTotalLength(),from:e.from});
   }
-  dot=svg("circle",{r:5,fill:"#fafffb","pointer-events":"none"});
+  dot=svg("circle",{r:5,fill:"#fafffb",visibility:"hidden","pointer-events":"none"});
   markers=whole?report.jobs.map(()=>svg("circle",{r:4,visibility:"hidden","pointer-events":"none"})):[];
   worker=null;
   for(const id of ids){
@@ -145,9 +150,10 @@ function draw(job,r){
     const info=add(el,"span");add(info,"strong",id);add(info,"small",attr);
     el.title=label(id)+" · "+(explain(route?.blocker)??attr);
     el.setAttribute("aria-label",el.title);
-    el.onclick=()=>inspect(id);
+    if(!racing)el.onclick=()=>inspect(id);
     if(id===job.selected)worker=el;
   }
+  if(racing){race.attach(paths);return}
   phases=makePhases(job,r);
   paint();
 }
@@ -269,7 +275,32 @@ function taskInputs(){
     el.onblur=()=>{el.value=target[field]};
   }
 }
+function routeHash(hash){
+  if(location.hash===hash)return;
+  const url=new URL(location.href);
+  url.hash=hash;
+  try{history.replaceState(null,"",url)}catch{location.hash=hash}
+}
+function openRace(){
+  if(!racing&&state)stop();
+  racing=true;large=true;whole=false;part=null;
+  state=campus();ids=Object.keys(campusPositions);cfg=configuration(state);
+  document.body.classList.add("race-mode");
+  $("small").setAttribute("aria-pressed","false");
+  $("campus").setAttribute("aria-pressed","false");
+  $("open-race").setAttribute("aria-pressed","true");
+  routeHash("#race");
+  race.open(cfg,reduced.matches);size(1);
+  draw({routes:[],selected:"F"});
+  if(!reduced.matches)race.play();
+}
 function reset(key){
+  if(racing){
+    race.close();racing=false;
+    document.body.classList.remove("race-mode");
+    $("open-race").setAttribute("aria-pressed","false");
+  }
+  routeHash(large?"#campus":"");
   scenario=key;state=large?campus():setup(key);index=0;whole=false;
   ids=Object.keys(large?campusPositions:positions);
   const [,,c,d,e,f,g]=state.nodes;
@@ -304,16 +335,17 @@ function reset(key){
 for(const [key,[name]] of Object.entries(scenarios)){
   const b=add($("cases"),"button",name);b.dataset.key=key;b.onclick=()=>reset(key);
 }
-$("toggle").onclick=()=>playing?stop():play();
-$("restart").onclick=()=>{stop();selectJob(0);play()};
-$("back").onclick=()=>{stop();whole=false;selectJob(index-1)};
-$("next").onclick=()=>{stop();whole=false;selectJob(index+1)};
+$("open-race").onclick=openRace;
+$("toggle").onclick=()=>racing?race.toggle():playing?stop():play();
+$("restart").onclick=()=>{if(racing)return race.restart();stop();selectJob(0);play()};
+$("back").onclick=()=>{if(racing)return race.skip(-1);stop();whole=false;selectJob(index-1)};
+$("next").onclick=()=>{if(racing)return race.skip(1);stop();whole=false;selectJob(index+1)};
 $("whole").onclick=()=>{stop();whole=!whole;selectJob(index);play()};
 $("models").onclick=()=>side(false);
 $("settings").onclick=()=>side(true);
 $("small").onclick=()=>{large=false;reset("normal")};
 $("campus").onclick=()=>{large=true;reset("normal")};
-$("reset").onclick=()=>reset(scenario);
+$("reset").onclick=()=>racing?openRace():reset(scenario);
 $("parts").onchange=()=>edit($("parts").value);
 function size(z){
   const viewport=$("viewport"),base=viewport.clientWidth;
@@ -359,12 +391,19 @@ $("save-net").onclick=()=>{
     inputs:{...state,disabled:[...state.disabled]},config:cfg,report},null,2)],{type:"application/json"});
   const link=document.createElement("a");link.href=URL.createObjectURL(file);link.download="network-simulation.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 };
-reset("normal");
-if(large){
-  stop();whole=true;selectJob(0);
-  if(!reduced.matches)play();
+function loadView(){
+  if(location.hash==="#race"){openRace();return}
+  large=location.hash==="#campus";
+  reset("normal");
+  if(large){
+    stop();whole=true;selectJob(0);
+    if(!reduced.matches)play();
+  }
 }
+loadView();
+window.addEventListener("hashchange",loadView);
 window.addEventListener("resize",()=>size(zoom));
 new ResizeObserver(()=>{
+  if(racing){draw({routes:[],selected:"F"});return}
   const job=report.jobs[index];draw(job,job.routes.find(r=>r.id===job.selected));
 }).observe($("canvas"));

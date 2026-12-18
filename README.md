@@ -4,6 +4,8 @@
 
 ## Two independent experiments
 
+**[Run the GPU contention experiment](https://jonathanttt.github.io/compute-lab-integration/network.html#race)** in the campus simulator. Pause at 510 ms and switch between four policies to see which one lets a delayed command run on a reassigned slot. [Read the event model](NETWORK.md#two-schedulers-one-gpu).
+
 - **Measured CPU batch** — Start two persistent llama.cpp processes on one PC and compare three workloads in both orders. In the [saved run](batch-sample.mjs) the controller picked the faster worker in six of six comparable trials. A second phase sent six live jobs through two FIFO queues with a synthetic foreground deadline on B. [Reproduce with PowerShell](RUST.md) using `.\run-cpu.ps1 -Batch`.
 - **Simulated network** — [Edit the topology](https://jonathanttt.github.io/compute-lab-integration/network.html) connecting eight or seventeen hosts through Ethernet, Wi-Fi, switches, access points and routers. Follow requests and replies over a busy trunk, move a foreground deadline or disconnect a router. All costs here are synthetic. See [model and limits](NETWORK.md).
 

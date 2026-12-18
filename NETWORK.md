@@ -102,6 +102,28 @@ Promises measure scheduling decisions, holds measure valid grants, and approvals
 
 [Engine](gpu-race.mjs) · [Event tests](gpu-race.test.mjs) · [Map and clock](race-player.mjs) · [Route tests](race-player.test.mjs)
 
+## Three-stream contention
+
+[Open the triad](triad.html) or run `node contention-triad.mjs --csv`.
+Each round starts with three empty local lanes, a shared primary F and
+a shared backup B. Requests within a group are offset by 0, 12 and 24 ms
+plus seeded jitter. F's RTT is either 20 ms throughout or nine 10 ms samples
+and one 110 ms sample per shuffled block. Both traces average 20 ms.
+
+Remote requests enter the queue on arrival. Time to first token includes
+outbound transit, queueing, prefill and return transit. A policy can only use
+replies, 60 ms telemetry and foreground notices that have reached the client.
+Foreground windows reject arrivals at F while existing accepted work drains.
+The reported handback delay is the time that foreground work waits to start.
+
+Each seed rotates the observed stream through three positions. In the
+all-adopt mode those positions share one routing policy and the same workload.
+The completion percentiles include late results. Rejected requests have no
+latency sample and remain in the denominator for success counts. The 650 ms
+deadline affects scoring only. These are simulated results.
+
+[Simulation](contention-triad.mjs) · [Tests](contention-triad.test.mjs) · [LAN setup](HARDWARE.md#two-host-lan-dispatch-with-worker-leases)
+
 ## How a request is placed
 
 Each task arrives on a virtual clock. The simulator knows a seeded snapshot of each link for this task, including its jitter and retransmissions, before selecting a host. A stream keyed by seed, task index and link ID keeps unrelated links comparable across edits.

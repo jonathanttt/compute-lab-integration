@@ -93,6 +93,36 @@ report the same model path. Append `--prefer far` to force the second.
 The backend is unverified. Both commands measure whole, non-streaming
 requests on one PC.
 
+### Two-host LAN dispatch with worker leases
+
+Use a trusted private test network. Keep each `llama-server` on loopback
+and allow only A to reach B's guard on TCP 8190. The guard uses plain HTTP
+without client authentication. Both workers receive the prompt for calibration.
+They must report the same model filename. This check cannot verify model contents.
+
+Run one guard per worker in its own PowerShell window. Replace B's example
+address with its private IPv4 address in both commands that reference it.
+
+```powershell
+# On worker B
+node lan-guard.mjs --guard --upstream 127.0.0.1:8080 --listen 192.168.1.20:8190 --capacity-gib 24 --slot-gib 16 --lease-ms 300
+
+# On worker A
+node lan-guard.mjs --guard --upstream 127.0.0.1:8080 --listen 127.0.0.1:8190 --capacity-gib 24 --slot-gib 16 --lease-ms 300
+
+# On client A: measure /health P95 + jitter, acquire atomic lease, and retarget on contention
+node lan-guard.mjs --endpoints "near=127.0.0.1:8190,far=192.168.1.20:8190"
+```
+
+The 300 ms lease limits when a job can start. A client may release an
+unused lease. A started job holds its slot until the upstream request settles
+or reaches the guard timeout (30 s by default). A transport failure cannot
+confirm that a backend stopped computing. The dispatcher only retries a
+different worker after a pre-start refusal. Foreground signals are explicit.
+For the loopback guard on A, POST `{"active":true}` to `/foreground` to
+revoke pending grants and stop admissions, then POST `{"active":false}`
+to resume. The LAN listener rejects remote foreground control.
+
 ## 5. Probe an existing Mesh-LLM deployment
 
 `node measure.mjs --fixture` exercises HTTP streaming against a synthetic

@@ -2,7 +2,7 @@
 
 **Compute Lab 09 / 09** · [All labs](#lab-directory) · [Previous lab](https://github.com/jonathanttt/mesh-llm-bridge)
 
-[CPU batch replay](https://jonathanttt.github.io/compute-lab-integration/) · [8 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html) · [17 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html#campus) · [Run Rust locally](RUST.md) · [Two-PC simulation](https://jonathanttt.github.io/compute-lab-integration/#sim) · [Hardware guide](HARDWARE.md)
+[CPU batch replay](https://jonathanttt.github.io/compute-lab-integration/) · [8 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html) · [17 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html#campus) · [Three-stream contention & LeaseGuard](https://jonathanttt.github.io/compute-lab-integration/triad.html) · [Run Rust locally](RUST.md) · [Two-PC simulation](https://jonathanttt.github.io/compute-lab-integration/#sim) · [Hardware guide](HARDWARE.md)
 
 ## One inference, four execution modes
 

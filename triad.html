@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="AC 第一個競爭改派實驗：比較穩定與尖峰尾延遲下的三流共享 GPU 競爭、群聚踩踏與雙槽 Lease+Fencing 防護。">
+  <title>AC 三流競爭與租約閘門 · Compute Lab</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./triad.css">
+</head>
+<body>
+  <header class="lab-header"><div class="wrap mast">
+    <a class="brand" href="./index.html"><svg viewBox="0 0 36 36" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m18 4 13 8v13l-13 7-13-7V12l13-8Zm0 14L5 12m13 6 13-6m-13 6v14"/><circle cx="18" cy="18" r="4" fill="currentColor"/></svg><span>Compute <em>Lab</em></span></a>
+    <nav aria-label="實驗選單"><a href="../rtt-replay-lab/"><span>01</span>路徑延遲</a><a href="../desktop-lending-guard/"><span>02</span>桌機借用</a><a href="../stage-gang-lab/"><span>03</span>模型分層</a><a href="../multi-nic-path-selector/"><span>04</span>多網卡切換</a><a href="../network-aware-placement/"><span>05</span>網路選機</a><a href="../adaptive-workload-migration/"><span>06</span>工作遷移</a><a href="../dora-placement-planner/"><span>07</span>Dora 部署</a><a href="../mesh-llm-bridge/"><span>08</span>推論驗證</a><a href="./index.html"><span>09</span>整合實驗</a></nav>
+    <div class="lab-links"><a class="race-link" href="./network.html#race">GPU 爭用</a><a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub <span aria-hidden="true">↗</span></a></div>
+  </div></header>
+
+  <main class="wrap">
+    <div class="row lab-switch">
+      <div class="tag"><span></span>AC　/　共享 GPU 三流競爭與雙槽閘門</div>
+      <div role="group" aria-label="切換 AC 驗證模組">
+        <button id="tab-triad" type="button" aria-pressed="true">三流競爭與改派護欄</button>
+        <button id="tab-guard" type="button" aria-pressed="false">Worker 雙槽 Lease + Fencing 閘門</button>
+      </div>
+      <div class="net-entries"><a href="./network.html#modes">四種執行方式 ↗</a><a id="network-link" href="./network.html">8 / 17 台網路實驗 ↗</a></div>
+    </div>
+
+    <div id="view-triad">
+      <div class="intro row">
+        <div>
+          <h1>共享 GPU 遇到競爭時，該立即改派還是再看一窗？</h1>
+          <p>固定相同平均 RTT（20.0 ms），比較穩定 20 ms 與尖峰尾延遲（9×10 ms + 1×110 ms）。觀察單一第三方改派與全員同時改派（群聚踩踏）的反轉現象。</p>
+        </div>
+        <div class="row">
+          <button id="export-csv" type="button">↓ 下載對照 CSV</button>
+          <button id="export-json" type="button">↓ 下載護欄 JSON</button>
+        </div>
+      </div>
+
+      <div class="tri-stats" id="tri-kpis" aria-live="polite"></div>
+
+      <div class="workspace tri-layout">
+        <section class="stack">
+          <div class="panel tri-table-panel">
+            <div class="row tri-head">
+              <h2 id="table-title">六種派工策略配對結果</h2>
+              <span class="muted" id="denom-note"></span>
+            </div>
+            <div class="tri-scroll">
+              <table id="policy-table">
+                <thead>
+                  <tr>
+                    <th>策略</th>
+                    <th>護欄判定</th>
+                    <th>觀察流 P95</th>
+                    <th>觀察流 TTFT P95</th>
+                    <th>全體 P95</th>
+                    <th>最差流 P95</th>
+                    <th>成功 / 總數</th>
+                    <th>前景等待 P95</th>
+                    <th>改派次數</th>
+                    <th>誤派率</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p class="muted tri-foot">點選任一列可檢視下方單輪逐筆派工軌跡。護欄規則：若總成功數下降、前景交還延遲惡化或最差流退化，一律維持原策略。</p>
+          </div>
+
+          <div class="panel">
+            <div class="row tri-head">
+              <h2>單輪逐筆請求時間軸（Seed #1 · 因果視界回放）</h2>
+              <span class="muted" id="trace-caption"></span>
+            </div>
+            <div class="tri-legend">
+              <span><i class="dot f"></i>主遠端 F（100 ms）</span>
+              <span><i class="dot b"></i>備援遠端 B（145 ms）</span>
+              <span><i class="dot l"></i>本機 L（280 ms）</span>
+              <span><i class="dot x"></i>前景撤回拒絕</span>
+            </div>
+            <div id="round-bars" class="tri-bars" role="img" aria-label="單輪各筆請求延遲與選機分布"></div>
+          </div>
+        </section>
+
+        <aside class="panel stack">
+          <div class="row"><h2>實驗控制項</h2><button id="tri-reset" type="button">預設臨界值</button></div>
+
+          <div class="tri-group" role="group" aria-label="競爭模式">
+            <label>客戶端反應模式</label>
+            <div class="seg">
+              <button type="button" data-mode="focal_third" aria-pressed="true">單改第三流（2 背景固定）</button>
+              <button type="button" data-mode="all_adopt" aria-pressed="false">三流同時改派（測踩踏）</button>
+            </div>
+          </div>
+
+          <div class="tri-group" role="group" aria-label="RTT 分布">
+            <label>主遠端 F 網路延遲（均值皆為 20.0 ms）</label>
+            <div class="seg">
+              <button type="button" data-rtt="spiky" aria-pressed="true">尖峰 9×10 + 1×110 ms</button>
+              <button type="button" data-rtt="stable" aria-pressed="false">穩定 20 ms</button>
+            </div>
+          </div>
+
+          <label>每流請求間隔 <output id="out-interval">220 ms</output>
+            <input id="in-interval" type="range" min="110" max="600" step="10" value="220">
+            <small>每組三流相隔約 12 ms 送出。間隔調至 600 ms 時，組內仍可能排隊。</small>
+          </label>
+
+          <label>配對種子數 <output id="out-seeds">12 組（36 輪）</output>
+            <input id="in-seeds" type="range" min="4" max="24" step="2" value="12">
+          </label>
+
+          <label class="row"><span style="display:flex;align-items:center"><input id="in-fg" type="checkbox" checked>啟用遠端 F 前景回歸視窗</span></label>
+
+          <div class="tip" id="regime-insight"></div>
+        </aside>
+      </div>
+    </div>
+
+    <div id="view-guard" hidden>
+      <div class="intro">
+        <h1>補齊 32 GiB 雙槽漏洞：Worker 端 Lease TTL + Per-slot Fencing</h1>
+          <p>在園區雙排程器實驗中，當容量為 32 GiB（2 槽）且 M 取得槽 1 時，槽 0 未被重用，單靠權杖世代無法攔截 A 的過期指令。下方以模擬時鐘對比舊版與新版 <code>LeaseGuard</code>，不會連線至實機。</p>
+      </div>
+
+      <div class="workspace tri-layout">
+        <section class="stack">
+          <div class="panel">
+            <div class="row tri-head">
+              <h2>A 與 M 競爭時間軸對照</h2>
+              <span class="muted" id="guard-summary-tag"></span>
+            </div>
+            <div class="tri-scroll">
+              <table id="guard-table">
+                <thead>
+                  <tr>
+                    <th>時刻</th>
+                    <th>事件</th>
+                    <th>僅 Per-slot Fencing（gpu-race.mjs）</th>
+                    <th>LeaseGuard（TTL + Fencing + 冪等）</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <aside class="panel stack">
+          <h2>閘門情境切換</h2>
+          <div class="tri-group" role="group" aria-label="F 可借顯存">
+            <label>遠端 Worker F 開放顯存</label>
+            <div class="seg">
+              <button type="button" data-cap="32" aria-pressed="true">32 GiB（雙槽 · 揭露未重用漏洞）</button>
+              <button type="button" data-cap="24" aria-pressed="false">24 GiB（單槽 · M 重用槽 0）</button>
+            </div>
+          </div>
+          <div class="tri-group" role="group" aria-label="A 網路延遲">
+            <label>排程器 A 啟動指令抵達延遲</label>
+            <div class="seg">
+              <button type="button" data-gdelay="500" aria-pressed="true">500 ms（逾 300 ms 租期）</button>
+              <button type="button" data-gdelay="100" aria-pressed="false">100 ms（租期內正常啟動）</button>
+            </div>
+          </div>
+          <div class="tip" id="guard-note"></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="wrap"><span>Compute Lab　/　AC 競爭改派與雙機 LAN 閘門</span><a href="./NETWORK.md">實驗模型與原始碼 ↗</a></footer>
+  <script type="module" src="./triad-view.mjs"></script>
+</body>
+</html>

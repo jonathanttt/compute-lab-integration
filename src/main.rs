@@ -13,7 +13,7 @@ const TASK: &str = "請用一行繁體中文簡短回答：誰必須在什麼時
 const WARMUP: &str = "請依序列出從 1 到 30 的整數，用逗號分隔。";
 const BUDGET: u32 = 64;
 const PROFILES: [(&str, usize); 2] = [("A", 2), ("B", 6)];
-const HELP: &str = "compute-lab cpu --server PATH --model PATH [--out NEW.json] [--prompt-file INPUT.txt]\ncompute-lab plan < request.json";
+const HELP: &str = "compute-lab batch --server PATH --model PATH [--out NEW.json]\ncompute-lab cpu --server PATH --model PATH [--out NEW.json] [--prompt-file INPUT.txt]\ncompute-lab plan < request.json";
 
 fn main() -> ExitCode {
     match run(std::env::args_os().skip(1).collect()) {
@@ -41,7 +41,7 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
             let plan = scheduler::plan(&request.job, &request.workers)?;
             json!(plan)
         }
-        Some("cpu") => {
+        Some(mode @ ("cpu" | "batch")) => {
             let mut server = None;
             let mut model = None;
             let mut input = None;
@@ -53,7 +53,7 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
                     Some("--server") => &mut server,
                     Some("--model") => &mut model,
                     Some("--out") => &mut out,
-                    Some("--prompt-file") => &mut input,
+                    Some("--prompt-file") if mode == "cpu" => &mut input,
                     _ => return Err(HELP.into()),
                 };
                 if path.is_empty() || slot.replace(PathBuf::from(path)).is_some() {
@@ -70,11 +70,15 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
                 None => TASK.to_owned(),
             };
             validate_text(&prompt)?;
-            cpu(
-                server.as_deref().ok_or(HELP)?,
-                model.as_deref().ok_or(HELP)?,
-                &prompt,
-            )?
+            let server = server.as_deref().ok_or(HELP)?;
+            let model = model.as_deref().ok_or(HELP)?;
+            if mode == "batch" {
+                let start = Instant::now();
+                let hash = fingerprint(model)?;
+                compute_lab::batch::experiment(server, model, hash, start)?
+            } else {
+                cpu(server, model, &prompt)?
+            }
         }
         Some("--help" | "-h") => {
             println!("{HELP}");

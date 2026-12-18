@@ -17,6 +17,8 @@ nav a[aria-current]{background:#d9f5ed;color:#00664f}
 .code{gap:8px;color:var(--ink);border:1px solid var(--line);padding:7px 14px}
 .intro{padding:34px 0 26px}
 .lab-switch{padding-top:20px}
+#network-link{display:inline-block;border:1px solid #a1cfc4;font-weight:650;padding:8px 12px;border-radius:10px;font-size:14px}
+@media(max-width:850px){.lab-switch [role=group]{order:3;width:100%}.lab-switch [role=group] button{flex:1;padding:8px 1px;font-size:12px}#network-link{font-size:13px;padding:6px}}
 .lab-switch [role=group]{display:flex;border-radius:12px;padding:3px;background:#e2eaed;gap:3px}
 .lab-switch button{padding:8px 15px}
 .lab-switch button[aria-pressed=false]{background:none;border-color:transparent}

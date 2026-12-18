@@ -18,11 +18,27 @@
     <div class="row lab-switch">
       <div class="tag"><span></span>09　/　整合實驗</div>
       <div role="group" aria-label="切換實驗模式">
-        <button id="show-real" aria-controls="real" aria-pressed="true">Rust · CPU 實測</button>
+        <button id="show-batch" aria-controls="batch" aria-pressed="true">Rust · 批次實測</button>
+        <button id="show-real" aria-controls="real" aria-pressed="false">單筆實測</button>
         <button id="show-sim" aria-controls="sim" aria-pressed="false">JS · 雙機模擬</button>
       </div>
+      <a id="network-link" href="./network.html">8 / 17 台網路實驗 ↗</a>
     </div>
-    <div id="real">
+    <div id="batch">
+      <div class="intro">
+        <h1>快的那台，有空接下一單嗎？</h1>
+        <p>一台 CPU，兩個常駐的 llama.cpp 程序。先輪流試跑，再看 6 筆請求如何排隊、交班。</p>
+      </div>
+      <section id="batch-run" aria-label="Rust 批次實測"><p>載入批次實測紀錄中…</p></section>
+      <div class="row rust-info">
+        <div><h2>在自己的 CPU 上重跑</h2>
+          <p>在 Windows 專案目錄執行 <code>.\run-cpu.ps1 -Batch</code>，從 <code>reports</code> 匯入 JSON。</p>
+          <p>CPU 時間取自實測，前景時程為合成案例。網頁只回放，沒有啟動推論或監控桌面。</p></div>
+        <div class="row"><button id="download-batch">↓ 內建批次 JSON</button>
+          <a href="https://github.com/jonathanttt/compute-lab-integration/blob/main/RUST.md">測試方式 ↗</a></div>
+      </div>
+    </div>
+    <div id="real" hidden>
       <div class="intro">
         <h1>同一筆推論，Rust 會交給誰？</h1>
         <p>一台電腦，兩個 llama.cpp 程序。看 Rust 如何比較 2 條與 6 條執行緒，再選一個完成任務。</p>

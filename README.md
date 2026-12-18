@@ -1,6 +1,13 @@
-# Compute Lab · Rust CPU inference and two-PC scheduling
+# Compute Lab · Rust inference and network scheduling
 
-[Watch a real CPU run](https://jonathanttt.github.io/compute-lab-integration/) · [Run Rust locally](RUST.md) · [Simulate two PCs](https://jonathanttt.github.io/compute-lab-integration/#sim) · [Two-PC measurement guide](HARDWARE.md)
+[CPU batch replay](https://jonathanttt.github.io/compute-lab-integration/) · [8 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html) · [17 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html#campus) · [Run Rust locally](RUST.md) · [Two-PC simulation](https://jonathanttt.github.io/compute-lab-integration/#sim) · [Hardware guide](HARDWARE.md)
+
+## Two independent experiments
+
+- **Measured CPU batch** — Start two persistent llama.cpp processes on one PC and compare three workloads in both orders. In the [saved run](batch-sample.mjs) the controller picked the faster worker in six of six comparable trials. A second phase sent six live jobs through two FIFO queues with a synthetic foreground deadline on B. [Reproduce with PowerShell](RUST.md) using `.\run-cpu.ps1 -Batch`.
+- **Simulated network** — [Edit the topology](https://jonathanttt.github.io/compute-lab-integration/network.html) connecting eight or seventeen hosts through Ethernet, Wi-Fi, switches, access points and routers. Follow requests and replies over a busy trunk, move a foreground deadline or disconnect a router. All costs here are synthetic. See [model and limits](NETWORK.md).
+
+## Earlier single-request experiment
 
 Can a scheduler choose a worker from measurements and get a real answer back? The Rust controller starts two native llama.cpp processes on one PC, calibrates them, and sends one task to the lower estimated cost worker. The [saved run](runtime-sample.mjs) selected six CPU threads over two and generated “小安需要在週五前提交網路測試報告。” in 440.3 ms. The full run took 4.49 s including hashing, loading, calibration and cleanup.
 
@@ -8,6 +15,8 @@ On Windows x64 with a Rust toolchain, run `.\run-cpu.ps1` to reproduce the exper
 
 | Path | What runs | What the result establishes |
 | --- | --- | --- |
+| Rust `compute-lab batch` | 12 sequential A/B completions and six scheduled requests after calibration | Local response times, queue delays and handoff under a modeled deadline |
+| `network.html` | A browser-only discrete event simulator with a seeded link snapshot | How routes and placements change under explicit assumptions |
 | Rust `compute-lab cpu` | A local controller, two CPU workers and one complete chat request | Measured dispatch, generation, reply checks and shutdown |
 | JS simulation or `demo.mjs` | A deterministic policy with optional host snapshots and UDP samples | Scheduling decisions, including rejection and failure handling |
 | Earlier `cpu-lab.mjs` | Two local llama.cpp processes with a small story model | Real generation on the worker selected by the whole-request planner |

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="在 8 或 17 台電腦之間，測試 Wi-Fi、有線網路、路由器、佇列與前景工作對派工的影響。">
+<title>AC 網路拓樸 · Compute Lab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./network.css">
+</head>
+<body>
+<header><div class="wrap mast"><div class="row">
+  <a class="brand" href="./index.html"><svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m18 4 13 8v13l-13 7-13-7V12l13-8Zm0 14L5 12m13 6 13-6m-13 6v14"/><circle cx="18" cy="18" r="4" fill="currentColor"/></svg>Compute Lab</a>
+  <span class="lab-name">AC　/　網路拓樸</span></div>
+  <div class="row"><a href="./index.html">Rust 單機實驗 ↗</a><a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub ↗</a></div></div></header>
+<main class="wrap">
+  <div class="row main-title">
+    <h1>網路總覽 <span class="sim-badge">●　模擬環境</span></h1>
+    <div class="row" id="scale"><button id="small">8 台 · 雙區</button><button id="campus">17 台 · 園區</button></div>
+  </div>
+  <div id="net-stats"></div>
+  <div class="row case-row">
+    <div id="cases" class="row" role="group" aria-label="網路情境"></div>
+    <button id="reset">↺ 還原情境</button>
+  </div>
+  <p id="brief"></p>
+  <div class="net-grid">
+    <section>
+      <div id="map-box">
+        <div class="row map-top"><b id="route-title"></b>
+          <div class="row map-actions"><button id="less" aria-label="縮小">−</button><button id="original" aria-label="原始大小">100%</button><button id="more" aria-label="放大">＋</button><button id="expand" aria-pressed="false">⛶ 放大檢視</button></div>
+        </div>
+        <div id="viewport"><div id="canvas">
+          <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="網路拓樸與傳送路線"></svg>
+          <div id="vertices"></div>
+        </div></div>
+        <div class="row map-tail">
+          <div class="row net-key"><span>── 有線</span><span>┄┄ Wi-Fi</span><span>━━ WAN</span><span>● 本次路徑</span><span>× 停用</span></div>
+          <span id="clock"></span>
+        </div>
+        <div class="row"><p id="path"></p><span id="model-tag"></span></div>
+        <div id="frame"><i></i></div>
+        <div class="row net-buttons"><div><button id="toggle">▶ 播放</button><button id="restart">重播</button>
+          <select id="speed" aria-label="速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+          <div><button id="whole" aria-pressed="false">整批播放</button><button id="back">上一筆</button><button id="next">下一筆</button></div></div>
+      </div>
+      <div id="jobs" role="group" aria-label="派工順序"></div>
+      <div class="tip" id="explain" aria-live="polite"></div>
+    </section>
+    <aside class="panel net-side">
+      <div class="row side-tabs"><button id="models" aria-pressed="true">模型目錄</button><button id="settings" aria-pressed="false">拓樸設定</button></div>
+      <div id="catalog"></div>
+      <div id="tuning" hidden>
+      <select id="parts" aria-label="選取主機、設備或線路"></select>
+      <div id="editor"></div>
+      <details id="wires"><summary>新增或移除連線</summary>
+        <div class="wire-pair"><label>從<select id="from"></select></label><label>到<select id="to"></select></label></div>
+        <select id="medium" aria-label="新連線類型"><option value="eth">有線</option><option value="wifi">Wi-Fi</option><option value="wan">WAN</option></select>
+        <div class="row"><button id="add">＋ 加入線路</button><button id="remove">移除所選線路</button></div>
+        <small id="wire-msg" role="status"></small>
+      </details>
+      <details id="config" open><summary>工作量與借用門檻</summary>
+        <div class="wire-pair" id="inputs"></div>
+      </details>
+      </div>
+      <p class="muted">點選圖中設備或線路即可設定。合成數據僅供推演，沒有連線至實體主機。</p>
+    </aside>
+  </div>
+  <section class="panel rank">
+    <div class="row"><h2 id="rank-title">候選主機</h2><button id="save-net">下載這批模擬 JSON</button></div>
+    <p class="muted">從這筆送出開始計時，單位為 ms。網路含去回傳輸、線路排隊及重送。節點排隊另計。</p>
+    <div id="routes"></div>
+    <details id="trace"><summary>實際選用路線的逐段模擬時間</summary><div id="hops"></div></details>
+    <details><summary>模型的假設與限制</summary>
+      <p>每次依固定亂數種子產生當下延遲與丟包。先以 Dijkstra 找出最早抵達各節點的上傳路線，沿原路回傳，再按預計回覆時間選機。排程與回放使用同一份模擬狀態。</p>
+      <p>傳輸以每段完整接收再送出估算。各線路獨立雙向傳輸，共用同一段才會互相排隊。AP 不模擬無線電干擾或完整 QUIC 協定。節點按派工順序排隊，已派工作不遷移。</p>
+      <p>任務以 A 為起點。顯存、耗電和 SSD 寫入是本批最低門檻，不逐筆扣除。時段取批次開始時刻，前景截止逐筆檢查。短、中、長工作在基準節點各需 210、520、1,200 ms。動畫按階段放慢，數字是推估時間。</p>
+    </details>
+  </section>
+</main>
+<footer class="wrap"><span>Compute Lab　/　網路模擬</span><a href="https://github.com/jonathanttt/compute-lab-integration/blob/main/NETWORK.md">方法與原始碼 ↗</a></footer>
+<script type="module" src="./network.mjs"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 # .\run-cpu.ps1 -Server .\llama-server.exe -Model .\model.gguf -PromptFile .\task.txt
 [CmdletBinding()]
 param(
+    [switch]$Batch,
     [ValidateNotNullOrEmpty()][string]$Runner,
     [ValidateNotNullOrEmpty()][string]$Server,
     [ValidateNotNullOrEmpty()][string]$Model,
@@ -10,6 +11,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Batch -and $PromptFile) { throw 'The paired batch uses fixed public fixtures. Use single mode for a custom prompt.' }
 
 function Resolve-LabFile([string]$Path) {
     $item = Get-Item -LiteralPath $Path -Force
@@ -75,14 +77,21 @@ try {
         $Server = Resolve-LabFile (Join-Path $runtime 'llama-server.exe')
     }
 
-    $runnerArgs = @('cpu', '--server', $Server, '--model', $Model, '--out', $outFile)
+    $mode = if ($Batch) { 'batch' } else { 'cpu' }
+    $runnerArgs = @($mode, '--server', $Server, '--model', $Model, '--out', $outFile)
     if ($PromptFile) { $runnerArgs += @('--prompt-file', $PromptFile) }
     # Keep native progress/errors on stderr. Read UTF-8 from disk even on PowerShell 5.
     & $Runner @runnerArgs | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "compute-lab failed (exit $LASTEXITCODE)." }
     $report = Get-Content -LiteralPath $outFile -Encoding UTF8 -Raw | ConvertFrom-Json
-    if ([string]::IsNullOrWhiteSpace($report.completion.text)) { throw "Missing answer in $outFile" }
-    Write-Host ("Answer: " + $report.completion.text)
+    if ($Batch) {
+        if ($report.schema -ne 'compute-lab.batch.v1' -or !$report.released) { throw 'Incomplete batch' }
+        Write-Host ("Comparable pairs: " + $report.comparison.comparable + "   Wrong picks: " + $report.comparison.wrong)
+        Write-Host ("Burst jobs: " + $report.burst.jobs.Count + "   Duration (ms): " + $report.burst.elapsedMs)
+    } else {
+        if ([string]::IsNullOrWhiteSpace($report.completion.text)) { throw "Missing answer in $outFile" }
+        Write-Host ("Answer: " + $report.completion.text)
+    }
     Write-Host "Report: $outFile"
 } finally {
     if ($null -ne $owned) {

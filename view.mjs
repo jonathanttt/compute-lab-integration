@@ -3,6 +3,8 @@ import {trials} from "./evidence.mjs";
 import {createJourney} from "./journey.mjs";
 import {mountRuntime} from "./runtime-player.mjs";
 import {recorded} from "./runtime-sample.mjs";
+import {mountBatch} from "./batch-player.mjs";
+import {batchSample} from "./batch-sample.mjs";
 
 const $=id=>document.getElementById(id);
 const names=["rtt-replay-lab","desktop-lending-guard","stage-gang-lab","multi-nic-path-selector","network-aware-placement","adaptive-workload-migration","dora-placement-planner","mesh-llm-bridge"];
@@ -146,19 +148,20 @@ $("cpu").innerHTML=`<div class="row"><div><div class="eyebrow">單機 CPU　/　
 $("evidence").onclick=()=>save("cpu-trials.json",trials);
 const runtime=mountRuntime($("runtime"),recorded);
 $("download-run").onclick=()=>save("rust-cpu-run.json",recorded);
-function showMode(real){
-  $("real").hidden=!real;
-  $("sim").hidden=real;
-  $("show-real").setAttribute("aria-pressed",String(real));
-  $("show-sim").setAttribute("aria-pressed",String(!real));
-  if(real){
-    journey.pause();
-    runtime.play();
-  }else{
-    runtime.pause();
-    if(!state)reset("split");
+const batch=mountBatch($("batch-run"),batchSample);
+$("download-batch").onclick=()=>save("rust-batch-run.json",batchSample);
+const modes=["batch","real","sim"];
+function showMode(active){
+  for(const id of modes){
+    $(id).hidden=id!==active;
+    $("show-"+id).setAttribute("aria-pressed",String(id===active));
   }
+  if(active!=="sim")journey.pause();
+  if(active!=="batch")batch.pause();
+  if(active!=="real")runtime.pause();
+  if(active==="batch")batch.play();
+  if(active==="real")runtime.play();
+  if(active==="sim"&&!state)reset("split");
 }
-$("show-real").onclick=()=>showMode(true);
-$("show-sim").onclick=()=>showMode(false);
-showMode(location.hash!=="#cpu" && location.hash!=="#sim");
+for(const id of modes)$("show-"+id).onclick=()=>showMode(id);
+showMode(["#cpu","#sim"].includes(location.hash)?"sim":location.hash==="#real"?"real":"batch");

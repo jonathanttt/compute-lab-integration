@@ -1,0 +1,62 @@
+# Network and compute scheduling lab
+
+[Open the interactive network](https://jonathanttt.github.io/compute-lab-integration/network.html) · [Scenarios](topology.mjs) · [Simulator](net-sim.mjs) · [Controls](net-controls.mjs)
+
+This browser simulation explores when a faster remote worker can recover the cost of crossing a busy network. It opens no sockets to workers, reads no device state and runs no inference. The [Rust CPU experiment](RUST.md) measures real local requests separately.
+
+## Change one condition at a time
+
+The default graph has eight candidate hosts A–H, switches S1–S2, access points P1–P2 and routers R1–R3. A submits the batch and can also execute work if eligible. Only infrastructure nodes forward traffic. The coordinates are illustrative.
+
+## Four-site campus
+
+The [17-host view](https://jonathanttt.github.io/compute-lab-integration/network.html#campus) starts in batch playback. Its [four sites](campus.mjs) contain 17 computers, four switches, four access points and five routers joined by 37 links. Watch all 12 tasks on a common clock. Click one task to examine each segment on a slower, phase-based clock. The aggregate counts follow the displayed absolute time, which can move backwards on a new task. Capacity is the sum of eligible devices for the highlighted request. A single model must fit on one machine.
+
+The six fictional catalog entries each replay the batch through the highlighted task with a different VRAM threshold. Selecting one changes only the threshold. A model shown as warm is a scenario assumption or has already completed its simulated startup. No weights or private mesh connections are loaded.
+
+The default campus sends the first request through R1 and R2 to F. Choose the congested trunk preset and check the backup through R5, or disconnect R2 and inspect the alternate placement. Zoom, click a node or link to edit it, or use the settings list for small targets. Changing the graph reruns the whole scenario from the same seed.
+
+- **Batch** — vary task count, spacing in milliseconds, work size, request and response sizes in decimal MB, and the seed. Mixed work repeats long, short, medium, short. Base compute times are 1,200, 210 and 520 ms for long, short and medium respectively.
+- **Host** — change compute time multiplier, first-use startup, usable VRAM, trust, power, online state, energy and SSD write allowances, local borrowing hours and foreground return. A multiplier of 0.5 halves compute time.
+- **Link** — select Ethernet, Wi-Fi or WAN to load a timing and capacity preset. Then adjust RTT, jitter, loss, bandwidth, background traffic or link availability. Switching presets preserves background load and the connection toggle. Disabling infrastructure disconnects its incident links.
+
+## Try these comparisons
+
+Start each comparison from the named preset with seed 42. Follow the same task and compare its candidate routes.
+
+| Scenario | What to inspect |
+| --- | --- |
+| 跨區借 GPU | The first long request reaches E via R1–R2. Increase the upload from 1 to 10 MB and compare placement of the following short requests. |
+| 主幹塞車 | Background traffic leaves 4 Mbps of the 200 Mbps trunk. The first upload takes the extra hop via R3. Compare its delivery time against the uncongested baseline. |
+| Wi-Fi 干擾 | Set loss to zero on C's Wi-Fi link. Inspect retries and elapsed time while keeping jitter and background load fixed. |
+| 前景搶回 | E returns to foreground at 600 ms with a 100 ms guard. The first reply arrives at about 466 ms. Lower the return time to 550 ms and check why E loses that request. |
+| 跨區斷線 | R2 is offline. Compare unreachable hosts E–H with a reachable worker denied by a resource limit. |
+| 借用限制 | Only H passes initially. Change the batch UTC hour from 6 to 14, bringing E into its local 09:00–17:00 window. |
+
+## How a request is placed
+
+Each task arrives on a virtual clock. The simulator knows a seeded snapshot of each link for this task, including its jitter and retransmissions, before selecting a host. A stream keyed by seed, task index and link ID keeps unrelated links comparable across edits.
+
+1. Check online status, trust and external power. Compare each host's GiB of usable VRAM, Wh of energy and MiB of SSD writes against the whole batch's minimum requirements. These are fixed eligibility thresholds. They never deplete. The UTC hour and offsets are fixed for the batch, with no daylight saving changes. Lending hours include the start and exclude the end, allow overnight windows and treat equal endpoints as all day.
+2. Find the earliest upload arrival at each host using time-dependent Dijkstra. Each hop waits for free transmission slots. The transfer waits for the full previous hop to arrive. Paths are temporary, computed afresh per task. Replies traverse the chosen path in reverse.
+3. Estimate end-to-end completion using the equations below. A host approaching foreground use must deliver the reply plus the guard by its cutoff. A blank cutoff permits the whole run. Zero means foreground use starts immediately.
+4. Choose the earliest eligible finish. Ties follow host order. Only the winning host and links reserve time. A rejected task reserves nothing. Reservations persist for later decisions. Each worker executes in dispatch order and becomes free before its reply travels back.
+
+```text
+effective Mbps = configured Mbps × (1 − background % / 100)
+sampled RTT ms = max(0, configured RTT + uniform offset in [−jitter, +jitter])
+transmission ms = bytes × 8 / (1,000 × effective Mbps)
+compute ms = base ms × host multiplier
+queue ms = max(0, worker free time − upload arrival)
+finish time = submission time + upload + queue + first-use startup + compute + reply
+```
+
+Upload and reply already include link waiting time, serialization, half the sampled RTT per hop and retries. Add no further network charge. Each direction has its own calendar. Only serialization occupies a slot. Traffic can fit into unused gaps before a future reservation.
+
+## Interpretation and tests
+
+Loss is aggregated into waves of logical 1,200-byte packets. Each wave stochastically rounds the expected missing packet count. Retransmitting the missing fraction costs an extra RTT plus transmission and waiting. A disabled link, 100% loss or failure to finish within 16 waves removes that link for the task. Link use counts selected outbound traversals. Bytes, busy time, wait time and retry counts include both directions.
+
+The model assumes full duplex even for Wi-Fi. It omits shared radio airtime, transport congestion control, mid-transfer changes and prediction errors. Greedy placement considers one upload path per host, with no lookahead, task splitting, migration or global optimization. These comparisons describe this graph and workload only.
+
+Run `node --test` from the repository root to check the JavaScript experiments. The network tests require no model, devices or additional packages.

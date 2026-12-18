@@ -27,7 +27,7 @@
 .dot.l{background:#a78bfa}
 .dot.x{background:#ff7b72}
 .tri-bars{display:flex;align-items:flex-end;gap:3px;height:150px;padding:12px 8px 4px;border:1px solid var(--line);border-radius:8px;background:repeating-linear-gradient(to top,#1b252f 0 1px,transparent 1px 36px)}
-.tri-bars i{flex:1;min-width:4px;border-radius:3px 3px 0 0;position:relative}
+.tri-bars i{flex:1;min-width:0;border-radius:3px 3px 0 0;position:relative}
 .tri-bars i.f{background:#539dff}
 .tri-bars i.b{background:#6bdcba}
 .tri-bars i.l{background:#a78bfa}
@@ -36,4 +36,8 @@
 @media(max-width:960px){
   .tri-layout{grid-template-columns:minmax(0,1fr)}
   .tri-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:540px){
+  .tri-bars{gap:1px;padding-inline:4px}
+  .tri-card{padding:10px;overflow-wrap:anywhere}
 }

@@ -55,10 +55,12 @@ function renderTriad() {
     policies: POLICIES,
     foreground: state.foreground,
   });
-  lastSummaries = summaries;
-
   const byPolicy = Object.fromEntries(summaries.map(s => [s.policy, s]));
   const base = byPolicy.remote_primary;
+  lastSummaries = summaries.map(row => ({
+    ...row,
+    guardrails: row === base ? null : evaluateGuardrails(base, row),
+  }));
   const order = ["remote_primary", "backup_direct", "eta_aware", "retarget_1", "retarget_2", "local"];
 
   const r1 = byPolicy.retarget_1;
@@ -87,9 +89,7 @@ function renderTriad() {
     [
       "直接走備援 B（backup_direct）",
       `${bDirect.focalCompletionP95Ms} ms`,
-      state.mode === "all_adopt"
-        ? `全員擠向 B 發生踩踏（成功 ${bDirect.succeeded}/${bDirect.totalRequests}）`
-        : `單獨避開競爭時享空閒備援（成功 ${bDirect.succeeded}/${bDirect.totalRequests}）`,
+      `${state.mode === "all_adopt" ? "三流共用 B" : "僅觀察流用 B"} · 成功 ${bDirect.succeeded}/${bDirect.totalRequests}`,
     ],
   ].map(([title, val, sub]) =>
     `<div class="tri-card"><span>${title}</span><strong>${val}</strong><small>${sub}</small></div>`
@@ -153,17 +153,13 @@ function renderTriad() {
     return `<i class="${cls}${focalCls}" style="height:${h}%" title="${label}"></i>`;
   }).join("");
 
-  // Contextual regime summary
-  if (state.intervalMs >= 450 && state.rttProfile === "spiky") {
-    $("regime-insight").innerHTML =
-      "<b>輕負載尖峰區間：</b>主卡 F 幾乎不排隊，偶發 110 ms 網路抖動使 <code>retarget_1</code> 誤判退讓；<code>retarget_2</code> 的兩窗遲滯可過濾單發尖峰並降低誤派率。";
-  } else if (state.mode === "all_adopt") {
-    $("regime-insight").innerHTML =
-      "<b>全員同時改派（群聚踩踏檢驗）：</b>若三流同時改走靜態備援 <code>backup_direct</code>，備援 B 立即塞爆；而具備遲滯的 <code>retarget_2</code> 在尖峰網路下可抑制同步震盪，取得最低全體 P95。";
-  } else {
-    $("regime-insight").innerHTML =
-      "<b>單改第三流（臨界競爭區間）：</b>當兩條背景流持續占滿 F 時，F 的擁塞不會自行消退；<code>retarget_1</code> 單次確認即退讓，比等待第二窗的 <code>retarget_2</code> 省下逾百毫秒尾延遲。";
-  }
+  const metric = state.mode === "all_adopt" ? "allCompletionP95Ms" : "focalCompletionP95Ms";
+  const delta = r2[metric] - r1[metric];
+  const comparison = delta === 0 ? "兩種策略相同"
+    : `${delta > 0 ? "單窗比雙窗" : "雙窗比單窗"}低 ${Math.abs(delta)} ms`;
+  $("regime-insight").textContent =
+    `依目前設定比較${state.mode === "all_adopt" ? "全體" : "觀察流"}完成時間 P95，${comparison}。` +
+    `單窗改派 ${r1.retargetCount} 次，雙窗改派 ${r2.retargetCount} 次。`;
 }
 
 function renderGuard() {
@@ -303,6 +299,7 @@ $("in-fg").onchange = e => {
   renderTriad();
 };
 $("tri-reset").onclick = () => {
+  state.selectedPolicy = "retarget_1";
   state.mode = "focal_third";
   state.rttProfile = "spiky";
   state.intervalMs = 220;

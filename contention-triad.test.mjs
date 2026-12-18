@@ -26,6 +26,40 @@ test("stable and spiky RTT traces share exact 20.0 ms mean while differing in P9
   }
 });
 
+test("on an idle remote worker TTFT includes exactly one round trip", () => {
+  for (const [policy, ttft] of [["remote_primary", 45], ["backup_direct", 59]]) {
+    const { records } = simulateRound({
+      mode: "all_adopt", policy, requestsPerStream: 1, rttProfile: "stable", foreground: false,
+    });
+    assert.equal(records[0].ttftMs, ttft);
+  }
+});
+
+test("a later submission can reach F first and cannot see the earlier packet in flight", () => {
+  const config = { seed: 1, requestsPerStream: 1, rttProfile: "spiky", foreground: false };
+  const { records } = simulateRound({ ...config, policy: "remote_primary" });
+  const arrivals = records.map(r => r.submitMs + r.primaryRttMs / 2);
+  assert.deepEqual(arrivals, [57, 18, 32]);
+  const starts = records.map(r => r.submitMs + r.latencyMs - r.primaryRttMs / 2 - 100);
+  assert.deepEqual(starts, [218, 18, 118]);
+
+  // At t=60 the first packet (t=12 + 55) has not reached F yet.
+  const probe = simulateRound({
+    ...config, streamOffsetsMs: [10, 80, 200], focalStream: 1, policy: "eta_aware",
+  });
+  assert.equal(probe.records[1].target, "F");
+});
+
+test("one old spike cannot restart cooldown indefinitely on an idle worker", () => {
+  const { records } = simulateRound({
+    seed: 1, focalStream: 0, policy: "retarget_1", intervalMs: 600,
+    streamOffsetsMs: [0, 200, 400], foreground: false, cooldownRequests: 2,
+  });
+  const focal = records.filter(r => r.stream === 0);
+  assert.equal(focal[0].primaryRttMs, 110);
+  assert.deepEqual(focal.slice(0, 4).map(r => r.target), ["F", "B", "B", "F"]);
+});
+
 test("light contention + spiky RTT: retarget_2 filters isolated 110 ms spikes better than retarget_1", () => {
   // Staggered wide spacing (intervalMs = 600, offsets [0, 200, 400]) guarantees zero
   // queue overlap on F even after a 110 ms RTT spike (55 + 100 = 155 < 200);
@@ -172,7 +206,7 @@ test("evaluateGuardrails rejects candidates that hurt success count, foreground 
   ]);
 });
 
-test("triad.html and navigation links stay wired to browser-safe ES modules", () => {
+test("triad.html and navigation links stay wired to browser-safe ES modules", async () => {
   const triadHtml = readFileSync(new URL("./triad.html", import.meta.url), "utf8");
   const triadJs = readFileSync(new URL("./triad-view.mjs", import.meta.url), "utf8");
   const leaseJs = readFileSync(new URL("./lease-guard.mjs", import.meta.url), "utf8");
@@ -184,5 +218,10 @@ test("triad.html and navigation links stay wired to browser-safe ES modules", ()
   assert.match(netHtml, /href="\.\/triad\.html"/);
   assert.doesNotMatch(triadJs, /node:/);
   assert.doesNotMatch(leaseJs, /node:/);
+  const simulation = readFileSync(new URL("./contention-triad.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(simulation, /from\s*["']node:/);
+  // Evaluate the browser path without Node's process global.
+  const browserCode = "const process = undefined;\n" + simulation;
+  const api = await import("data:text/javascript;base64," + Buffer.from(browserCode).toString("base64"));
+  assert.equal(typeof api.simulateRound, "function");
 });
-

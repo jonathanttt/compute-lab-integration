@@ -121,13 +121,15 @@ export function assessWorker({
 }
 
 async function readJsonBody(req, maxBytes = 1_048_576) {
-  let raw = "";
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    raw += chunk;
-    if (Buffer.byteLength(raw) > maxBytes) throw new LanError("PAYLOAD_TOO_LARGE");
+    size += chunk.length;
+    if (size > maxBytes) throw new LanError("PAYLOAD_TOO_LARGE");
+    chunks.push(chunk);
   }
-  if (!raw) return {};
-  const parsed = JSON.parse(raw);
+  if (!size) return {};
+  const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new LanError("INVALID_JSON");
   }
@@ -140,6 +142,7 @@ export function requestJson(
   { method = "GET", headers = {}, body, timeoutMs = 30000, signal } = {},
 ) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new LanError("ABORTED"));
     const start = performance.now();
     const payload = body !== undefined ? Buffer.from(JSON.stringify(body), "utf8") : null;
     const reqHeaders = payload
@@ -172,10 +175,13 @@ export function requestJson(
           .split(";")[0]
           .trim()
           .toLowerCase();
+        res.on("error", () => finish(new LanError("TRANSPORT_FAILURE")));
         if (contentType !== "application/json") {
+          res.on("end", () => finish(null, {
+            status: res.statusCode ?? 0, contentType, body: null, wallMs: performance.now() - start,
+          }));
           res.resume();
-          const wallMs = performance.now() - start;
-          return finish(null, { status: res.statusCode ?? 0, contentType, body: null, wallMs });
+          return;
         }
         const chunks = [];
         let total = 0;
@@ -198,7 +204,6 @@ export function requestJson(
             finish(new LanError("INVALID_JSON"));
           }
         });
-        res.on("error", () => finish(new LanError("TRANSPORT_FAILURE")));
       },
     );
 
@@ -206,13 +211,7 @@ export function requestJson(
       req.destroy();
       finish(new LanError("ABORTED"));
     };
-    if (signal) {
-      if (signal.aborted) {
-        req.destroy();
-        return finish(new LanError("ABORTED"));
-      }
-      signal.addEventListener("abort", onAbort, { once: true });
-    }
+    signal?.addEventListener("abort", onAbort, { once: true });
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -336,17 +335,14 @@ export function createGuardServer({
           });
         }
 
-        const abortController = new AbortController();
-        const onClose = () => {
-          if (!res.writableEnded) abortController.abort();
-        };
-        res.on("close", onClose);
+        // A disconnected caller cannot confirm that the upstream job stopped.
+        // Keep the slot until the worker request settles or reaches its timeout.
+        let succeeded = false;
         try {
           const up = await requestJson(upstream, "/completion", {
             method: "POST",
-            body,
+            body: { ...body, stream: false },
             timeoutMs,
-            signal: abortController.signal,
           });
           if (up.status !== 200 || !up.body || typeof up.body !== "object") {
             return send(up.status >= 400 ? up.status : 502, { error: `HTTP_${up.status}` });
@@ -359,6 +355,7 @@ export function createGuardServer({
             const val = up.body.timings?.[key];
             if (Number.isFinite(val) && val >= 0) timings[key] = val;
           }
+          succeeded = true;
           return send(200, {
             content: up.body.content,
             tokens_predicted: up.body.tokens_predicted,
@@ -367,8 +364,7 @@ export function createGuardServer({
             timings,
           });
         } finally {
-          res.off("close", onClose);
-          guard.release({ leaseId, slotIndex, token }, true);
+          guard.finish({ leaseId, slotIndex, token }, succeeded);
         }
       }
 
@@ -436,7 +432,10 @@ async function runGuardedCompletion(
     });
     if (leaseRes.status !== 200) {
       const code = leaseRes.body?.error ?? `HTTP_${leaseRes.status}`;
-      return { admitted: false, reason: code, status: leaseRes.status };
+      if (leaseRes.status === 409 || leaseRes.status === 429) {
+        return { admitted: false, reason: code, status: leaseRes.status };
+      }
+      throw new LanError(code, worker.id);
     }
     grant = leaseRes.body;
     if (!grant || typeof grant.leaseId !== "string" ||
@@ -470,6 +469,10 @@ async function runGuardedCompletion(
     });
     if (comp.status !== 200) {
       const code = comp.body?.error ?? `HTTP_${comp.status}`;
+      // Only these guard responses prove that execution never began.
+      if (grant && comp.status === 409 && ["LEASE_EXPIRED", "STALE_TOKEN", "DRAIN"].includes(code)) {
+        return { admitted: false, reason: code, status: comp.status };
+      }
       throw new LanError(code, worker.id);
     }
     if (comp.contentType !== "application/json") {
@@ -522,6 +525,10 @@ export async function runLanDispatch({
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 300000) {
     throw new LanError("INVALID_TIMEOUT");
   }
+  if (!Number.isInteger(calibrationTokens) || calibrationTokens < 2 ||
+      !Number.isInteger(finalTokens) || finalTokens < calibrationTokens) {
+    throw new LanError("INVALID_TOKEN_BUDGET");
+  }
 
   let expectedModel = null;
   for (const worker of workers) {
@@ -551,6 +558,10 @@ export async function runLanDispatch({
       }
     }
 
+    const goodProbes = worker.samples.filter(ms => ms !== null).length;
+    if (!worker.blockers.length && (goodProbes < 2 || probeRounds - goodProbes > 1)) {
+      worker.blockers.push("UNRELIABLE_PROBES");
+    }
     if (worker.blockers.length === 0) {
       const props = await requestJson(worker, "/props", { timeoutMs }).catch(err => {
         if (err instanceof LanError) err.worker ??= worker.id;
@@ -591,8 +602,7 @@ export async function runLanDispatch({
       continue;
     }
     const { wallMs, timings, tokens_predicted: tokensPredicted } = cal.completion;
-    const perToken = timings.predicted_per_token_ms ?? (timings.predicted_ms / tokensPredicted);
-    const decodeMs = perToken * (calibrationTokens - 1);
+    const decodeMs = timings.predicted_ms;
     try {
       const score = assessWorker({
         samples: worker.samples,
@@ -708,6 +718,7 @@ function parseCli(args) {
       else throw new LanError("USAGE");
     }
     if (!upstream) throw new LanError("USAGE");
+    if (!validTarget(listen)) throw new LanError("INVALID_LISTEN");
     return { mode: "guard", upstream, listen, capacityGiB, slotGiB, leaseMs };
   }
 

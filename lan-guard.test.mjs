@@ -25,6 +25,7 @@ async function fakeUpstream(t, {
   predictedMs = 4,
   modelPath = "C:\\Users\\private\\models\\stories.gguf",
   fault = null,
+  onCompletion,
 } = {}) {
   const calls = [];
   const ipc = nextIpcEndpoint("up");
@@ -40,12 +41,14 @@ async function fakeUpstream(t, {
     }
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     if (req.url === "/health") {
+      if (fault === "bad-health") res.statusCode = 503;
       return res.end(JSON.stringify({ status: fault === "loading" ? "loading" : "ok" }));
     }
     if (req.url === "/props") {
       return res.end(JSON.stringify({ model_path: modelPath, secret_host: "private-box" }));
     }
     if (req.url === "/completion") {
+      await onCompletion?.(body);
       const n = body.n_predict;
       if (fault === "fail-final" && n === 24) {
         res.statusCode = 503;
@@ -205,6 +208,107 @@ test("LeaseGuard enforces single-start idempotency, foreground drain, and immedi
   assert.equal(guard.status().counters.completed, 1);
 });
 
+test("scheduled foreground and drain are checked again when the command arrives", () => {
+  let clock = 0;
+  const guard = new LeaseGuard({ now: () => clock, guardMs: 10 });
+  guard.setForeground(false, { foregroundAtMs: 100 });
+  const late = guard.acquire({ estimatedServiceMs: 40 });
+  clock = 51;
+  assert.equal(guard.start(late).code, "DRAIN");
+  assert.equal(guard.status().freeSlots, 1);
+  const pending = guard.acquire();
+  clock = 100;
+  assert.equal(guard.status().foreground, true);
+  assert.equal(guard.start(pending).ok, false);
+  guard.setForeground(false);
+  assert.equal(guard.start(pending).ok, false);
+  assert.equal(guard.status().freeSlots, 1);
+  assert.equal(guard.status().startedSlots, 0);
+});
+
+test("a client release cannot reissue a slot while the upstream completion is running", async t => {
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const worker = await guardedWorker(t, {
+    onCompletion: () => { started.resolve(); return finish.promise; },
+  }, { leaseMs: 10000 });
+  const post = (path, body = {}, headers = {}) =>
+    requestJson(worker, path, { method: "POST", body, headers, timeoutMs: 3000 });
+  const { body: grant } = await post("/lease/acquire");
+  const first = post("/completion", { n_predict: 8 }, {
+    "x-lease-id": grant.leaseId,
+    "x-slot-index": String(grant.slotIndex),
+    "x-fencing-token": String(grant.token),
+  });
+  try {
+    await Promise.race([started.promise, first.then(() => assert.fail("unexpected early response"))]);
+    const release = await post("/lease/release", grant);
+    const second = await post("/lease/acquire");
+    assert.deepEqual([release.body.released, second.status, second.body.error], [false, 429, "NO_SLOT"]);
+  } finally {
+    finish.resolve();
+    await first;
+  }
+  assert.equal(worker.guard.status().freeSlots, 1);
+  assert.equal(worker.guard.status().counters.completed, 1);
+});
+
+test("pre-aborted requests report ABORTED before opening a connection", async () => {
+  await assert.rejects(requestJson(nextIpcEndpoint("unused"), "/health", {
+    signal: AbortSignal.abort(),
+  }), { code: "ABORTED" });
+});
+
+test("IPv4 loopback guard revokes pending grants and resumes dispatch", async t => {
+  const upstream = await fakeUpstream(t);
+  const { server } = createGuardServer({ upstream, leaseMs: 10000 });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const endpoint = { host: "127.0.0.1", port: server.address().port };
+  const post = (path, body) => requestJson(endpoint, path, { method: "POST", body });
+  const lease = await post("/lease/acquire", {});
+  assert.equal(lease.status, 200);
+  const revoked = await post("/foreground", { active: true });
+  assert.equal(revoked.body.guard.counters.revokedByForeground, 1);
+  assert.equal((await post("/lease/acquire", {})).body.error, "FOREGROUND");
+  await post("/foreground", { active: false });
+  const result = await runLanDispatch({ endpoints: [endpoint], probeRounds: 2 });
+  assert.equal(result.completion.tokens_predicted, 24);
+});
+
+test("dispatch extrapolates from seven decoding intervals for eight generated tokens", async t => {
+  const worker = await guardedWorker(t, { predictedMs: 70 });
+  const result = await runLanDispatch({ endpoints: [worker], probeRounds: 2 });
+  assert.equal(result.workers[0].calibration.perTokenMs, 10);
+});
+
+test("dispatch skips unreliable workers before sending the prompt", async t => {
+  const bad = await guardedWorker(t, { fault: "bad-health" });
+  const good = await guardedWorker(t);
+  const result = await runLanDispatch({ endpoints: [bad, good], probeRounds: 2 });
+  assert.equal(result.selected, "far");
+  assert.deepEqual(result.workers[0].blockers, ["UNRELIABLE_PROBES"]);
+  assert.deepEqual(bad.upstreamCalls.map(call => call.path), ["/health", "/health"]);
+});
+
+test("retarget a final lease revoked before start without duplicating work", async t => {
+  const near = await guardedWorker(t, { predictedMs: 4 });
+  const far = await guardedWorker(t, { predictedMs: 400 });
+  const start = near.guard.start.bind(near.guard);
+  near.guard.start = grant => {
+    if (grant.token === 2) near.guard.setForeground(true);
+    return start(grant);
+  };
+  const result = await runLanDispatch({ endpoints: [near, far], probeRounds: 2 });
+  assert.equal(result.retargeted, true);
+  assert.equal(result.attempts[0].reason, "LEASE_EXPIRED");
+  assert.equal(result.selected, "far");
+  const calls = worker => worker.upstreamCalls.filter(c => c.path === "/completion").map(c => c.body.n_predict);
+  assert.deepEqual(calls(near), [8]);
+  assert.deepEqual(calls(far), [8, 24]);
+});
+
 test("guarded LAN dispatch scrubs private paths, ranks workers, and retargets on contention race", async t => {
   const near = await guardedWorker(t, { predictedMs: 400 }, { capacityGiB: 24, slotGiB: 16, leaseMs: 10000 });
   const far = await guardedWorker(t, { predictedMs: 4 }, { capacityGiB: 24, slotGiB: 16, leaseMs: 10000 });
@@ -290,6 +394,8 @@ test("guard server rejects missing/empty lease headers, model mismatch, and neve
     }),
     err => err.code === "HTTP_503" && err.worker === "far",
   );
+  assert.equal(flakyWorker.guard.status().counters.completed, 1);
+  assert.equal(flakyWorker.guard.status().freeSlots, 1);
   assert.deepEqual(
     okWorker.upstreamCalls.filter(c => c.path === "/completion").map(c => c.body.n_predict),
     [8],

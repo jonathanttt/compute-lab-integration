@@ -1,7 +1,6 @@
 // AC Experiment #1: Three-stream shared-GPU contention, tail-spike retargeting,
 // herd stampede check, and foreground handback guardrails.
-// Pure Node.js 22 ESM with zero external dependencies.
-import { pathToFileURL } from "node:url";
+// Shared by the browser and the Node.js 22 CLI.
 
 export const POLICIES = Object.freeze([
   "local",
@@ -75,14 +74,8 @@ function defaultForegroundWindows(requestsPerStream, intervalMs) {
 
 // Check if worker F is inside or entering an announced foreground window whose
 // revocation notice has already reached the client at decision time `nowMs`.
-function visibleRevocationOnPrimary(fgWindows, nowMs, oneWayNoticeMs) {
-  for (const w of fgWindows) {
-    const noticeVisibleAt = w.startMs - w.noticeLeadMs + oneWayNoticeMs;
-    if (nowMs >= noticeVisibleAt && nowMs < w.endMs) {
-      return true;
-    }
-  }
-  return false;
+function visibleRevocationOnPrimary(fgWindows, nowMs) {
+  return fgWindows.some(w => nowMs >= w.visibleAtMs && nowMs < w.endMs);
 }
 
 function workerBlockedByForegroundAtArrival(fgWindows, arrivalAtWorkerMs) {
@@ -120,6 +113,11 @@ export function simulateRound({
   if (!Number.isInteger(requestsPerStream) || requestsPerStream < 1) {
     throw new RangeError("requestsPerStream must be >= 1");
   }
+  if (!Number.isFinite(intervalMs) || intervalMs <= 0 ||
+      !Array.isArray(streamOffsetsMs) || streamOffsetsMs.length !== 3 ||
+      streamOffsetsMs.some(ms => !Number.isFinite(ms) || ms < 0)) {
+    throw new RangeError("Invalid request timing");
+  }
 
   const workers = {
     L: [{ ...DEFAULT_WORKERS.L, freeAtMs: 0 }, { ...DEFAULT_WORKERS.L, freeAtMs: 0 }, { ...DEFAULT_WORKERS.L, freeAtMs: 0 }],
@@ -130,6 +128,8 @@ export function simulateRound({
   const blocks = Math.ceil((requestsPerStream * 3 + 10) / 10);
   const fRtts = generateRttTrace(rttProfile, blocks, seed);
   const fgWindows = foreground ? defaultForegroundWindows(requestsPerStream, intervalMs) : [];
+  const noticeRtts = generateRttTrace(rttProfile, Math.ceil(fgWindows.length / 10) || 1, seed ^ 0x359d);
+  fgWindows.forEach((w, i) => { w.visibleAtMs = w.startMs - w.noticeLeadMs + noticeRtts[i] / 2; });
 
   // Periodic background telemetry beacons emitted by F & B every 60 ms; each
   // stream sees a beacon only after half-RTT propagation (`visibleAtMs`).
@@ -138,7 +138,7 @@ export function simulateRound({
   const streamState = [0, 1, 2].map(s => ({
     id: s,
     policy: mode === "all_adopt" ? policy : (s === focalStream ? policy : backgroundPolicy),
-    consecutiveSpikesOnF: 0,
+    consumedReplyMs: -1,
     cooldownLeft: 0,
     observations: [],
   }));
@@ -182,26 +182,8 @@ export function simulateRound({
     }
   }
 
-  let nextBeaconMs = 0;
-  function emitBeaconsUpTo(timeMs, sampleRttF) {
-    while (nextBeaconMs <= timeMs) {
-      advanceForegroundUpTo(nextBeaconMs);
-      const qF = Math.max(0, workers.F.freeAtMs - nextBeaconMs);
-      const qB = Math.max(0, workers.B.freeAtMs - nextBeaconMs);
-      beacons.push({
-        emittedAtMs: nextBeaconMs,
-        visibleAtFMs: nextBeaconMs + sampleRttF / 2,
-        visibleAtBMs: nextBeaconMs + workers.B.baseRttMs / 2,
-        queueFMs: qF,
-        queueBMs: qB,
-      });
-      nextBeaconMs += 60;
-    }
-  }
-
-  // Exact counterfactual finish if `target` were chosen at `req.submitMs`
-  // without altering committed state (used ONLY post-hoc to score misroutes,
-  // NEVER fed into any policy decision!).
+  // Evaluate each possible target at its own arrival time. Only the chosen
+  // target changes the queue. The other results are used for scoring later.
   function counterfactualFinish(req, target) {
     if (target === "L") {
       const lane = workers.L[req.stream];
@@ -221,11 +203,11 @@ export function simulateRound({
       startMs: start,
       finishWorkerMs: finishWorker,
       finishMs: finishWorker + rtt / 2,
-      ttftMs: (start - req.submitMs) + host.prefillMs + rtt,
+      ttftMs: (start - req.submitMs) + host.prefillMs + rtt / 2,
     };
   }
 
-  function latestCausalView(st, submitMs, currentPrimaryRtt) {
+  function latestCausalView(st, submitMs) {
     // Only observations whose reply/beacon has ALREADY arrived by `submitMs`.
     let queueF = 0;
     let rttF = 20;
@@ -235,7 +217,7 @@ export function simulateRound({
       if (b.visibleAtBMs <= submitMs) queueB = b.queueBMs;
     }
     const visibleRepliesF = st.observations
-      .filter(o => o.target === "F" && o.visibleAtMs <= submitMs);
+      .filter(o => o.visibleAtMs > st.consumedReplyMs && o.visibleAtMs <= submitMs);
     if (visibleRepliesF.length > 0) {
       const last = visibleRepliesF.at(-1);
       rttF = last.rttMs;
@@ -255,7 +237,7 @@ export function simulateRound({
     if (streak === 0 && queueF + rttF > spikeThresholdMs) {
       streak = 1;
     }
-    const revoked = visibleRevocationOnPrimary(fgWindows, submitMs, currentPrimaryRtt / 2);
+    const revoked = visibleRevocationOnPrimary(fgWindows, submitMs);
     return { queueF, rttF, queueB, streak, revoked };
   }
 
@@ -265,7 +247,7 @@ export function simulateRound({
     if (p === "backup_direct") return { target: "B", retargeted: false };
     if (p === "remote_primary") return { target: "F", retargeted: false };
 
-    const view = latestCausalView(st, req.submitMs, req.primaryRttMs);
+    const view = latestCausalView(st, req.submitMs);
     const localQueue = Math.max(0, workers.L[req.stream].freeAtMs - req.submitMs);
     const estL = localQueue + DEFAULT_WORKERS.L.computeMs;
     const estB = view.queueB + DEFAULT_WORKERS.B.baseRttMs + DEFAULT_WORKERS.B.computeMs;
@@ -292,77 +274,82 @@ export function simulateRound({
       return { target: estB <= estL ? "B" : "L", retargeted: true, reason: "cooldown" };
     }
     if (view.streak >= neededStreak) {
+      st.consumedReplyMs = req.submitMs;
       st.cooldownLeft = Math.max(0, cooldownRequests - 1);
       return { target: estB <= estL ? "B" : "L", retargeted: true, reason: "spike" };
     }
     return { target: "F", retargeted: false };
   }
 
-  const records = [];
+  // Submission order can differ from worker arrival order. No packet changes
+  // a worker's queue or telemetry before it reaches that worker.
+  const events = [];
+  const plans = new Map();
   for (const req of arrivals) {
-    emitBeaconsUpTo(req.submitMs, req.primaryRttMs);
-    advanceForegroundUpTo(req.submitMs);
-
-    const st = streamState[req.stream];
-    const cf = {
-      L: counterfactualFinish(req, "L"),
-      F: counterfactualFinish(req, "F"),
-      B: counterfactualFinish(req, "B"),
-    };
-    const bestExPostMs = Math.min(cf.L.finishMs, cf.F.finishMs, cf.B.finishMs) - req.submitMs;
-
-    const decision = chooseTarget(st, req);
-    const chosen = decision.target;
-    const outcome = cf[chosen];
-
-    if (outcome.rejected) {
-      records.push({
-        ...req,
-        target: chosen,
-        retargeted: decision.retargeted,
-        rejected: true,
-        timedOut: false,
-        succeeded: false,
-        latencyMs: null,
-        ttftMs: null,
-        misrouted: true,
+    events.push(
+      { atMs: req.submitMs, target: "L", req },
+      { atMs: req.submitMs + req.primaryRttMs / 2, target: "F", req },
+      { atMs: req.submitMs + workers.B.baseRttMs / 2, target: "B", req },
+    );
+  }
+  // Telemetry has its own paired trace, independent of future request RTTs.
+  const lastSubmitMs = arrivals.at(-1).submitMs;
+  const beaconRtts = generateRttTrace(rttProfile, Math.floor(lastSubmitMs / 600) + 1, seed ^ 0x722f);
+  for (let t = 0; t <= lastSubmitMs; t += 60) {
+    events.push({ atMs: t, target: "beacon" });
+  }
+  // Stable ties put foreground first, then packets in submission order, then beacons.
+  events.sort((a, b) => a.atMs - b.atMs);
+  for (const { atMs, target, req } of events) {
+    advanceForegroundUpTo(atMs);
+    if (target === "beacon") {
+      beacons.push({
+        emittedAtMs: atMs,
+        visibleAtFMs: atMs + beaconRtts[atMs / 60] / 2,
+        visibleAtBMs: atMs + workers.B.baseRttMs / 2,
+        queueFMs: Math.max(0, workers.F.freeAtMs - atMs),
+        queueBMs: Math.max(0, workers.B.freeAtMs - atMs),
       });
       continue;
     }
 
-    // Commit occupancy on the chosen worker.
-    if (chosen === "L") {
-      workers.L[req.stream].freeAtMs = outcome.finishMs;
-    } else if (chosen === "F") {
-      const arriveAtF = req.submitMs + req.primaryRttMs / 2;
-      const queueExperienced = Math.max(0, workers.F.freeAtMs - arriveAtF);
-      workers.F.freeAtMs = outcome.finishWorkerMs;
-      st.observations.push({
-        target: "F",
-        emittedAtMs: outcome.finishWorkerMs,
-        visibleAtMs: outcome.finishMs,
-        queueMs: queueExperienced,
-        rttMs: req.primaryRttMs,
-      });
-    } else {
-      workers.B.freeAtMs = outcome.finishWorkerMs;
+    const st = streamState[req.stream];
+    if (target === "L") {
+      plans.set(req, { decision: chooseTarget(st, req), outcomes: {} });
     }
-
-    const latencyMs = outcome.finishMs - req.submitMs;
-    const timedOut = latencyMs > deadlineMs;
-    const misrouted = latencyMs - bestExPostMs > 5;
-    records.push({
-      ...req,
-      target: chosen,
-      retargeted: decision.retargeted,
-      rejected: false,
-      timedOut,
-      succeeded: !timedOut,
-      latencyMs,
-      ttftMs: outcome.ttftMs,
-      misrouted,
-    });
+    const { decision, outcomes } = plans.get(req);
+    const outcome = counterfactualFinish(req, target);
+    outcomes[target] = outcome;
+    if (decision.target !== target || outcome.rejected) continue;
+    if (target === "L") {
+      workers.L[req.stream].freeAtMs = outcome.finishMs;
+    } else {
+      workers[target].freeAtMs = outcome.finishWorkerMs;
+      if (target === "F") {
+        st.observations.push({
+          emittedAtMs: outcome.finishWorkerMs,
+          visibleAtMs: outcome.finishMs,
+          queueMs: outcome.startMs - atMs,
+          rttMs: req.primaryRttMs,
+        });
+      }
+    }
   }
+
+  const records = arrivals.map(req => {
+    const { decision: { target, retargeted }, outcomes } = plans.get(req);
+    const { rejected, finishMs, ttftMs } = outcomes[target];
+    const bestFinish = Math.min(outcomes.L.finishMs, outcomes.F.finishMs, outcomes.B.finishMs);
+    const latencyMs = rejected ? null : finishMs - req.submitMs;
+    const timedOut = !rejected && latencyMs > deadlineMs;
+    return {
+      ...req, target, retargeted, rejected, timedOut,
+      succeeded: !rejected && !timedOut,
+      latencyMs,
+      ttftMs: rejected ? null : ttftMs,
+      misrouted: rejected || finishMs - bestFinish > 5,
+    };
+  });
 
   // Flush any remaining foreground windows to capture all handback measurements.
   advanceForegroundUpTo(Infinity);
@@ -511,7 +498,8 @@ export function formatCsv(summaries) {
   return lines.join("\n") + "\n";
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (typeof process !== "undefined" && process.argv?.[1] &&
+    import.meta.url === (await import("node:url")).pathToFileURL(process.argv[1]).href) {
   const format = process.argv.includes("--csv") ? "csv" : "json";
   const summaries = runTriadExperiment();
   if (format === "csv") {

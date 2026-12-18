@@ -50,26 +50,25 @@ export class LeaseGuard {
   reap(atMs = this.now()) {
     finiteNonNegative(atMs, "atMs");
     for (const slot of this.slots) {
-      if (slot.active && !slot.active.started && atMs >= slot.active.expiresAtMs) {
+      if (!slot.active || slot.active.started) continue;
+      if (atMs >= slot.active.expiresAtMs) {
         slot.active = null;
         this.counters.expiredReclaimed += 1;
+      } else if (this.foreground || (this.foregroundAtMs !== null && atMs >= this.foregroundAtMs)) {
+        slot.active = null;
+        this.counters.revokedByForeground += 1;
       }
     }
   }
 
   setForeground(active, { foregroundAtMs = null } = {}) {
     if (foregroundAtMs !== null) finiteNonNegative(foregroundAtMs, "foregroundAtMs");
+    const atMs = this.now();
+    // Apply a scheduled handback even if the first subsequent call clears it.
+    this.reap(atMs);
     this.foreground = Boolean(active);
     this.foregroundAtMs = foregroundAtMs;
-    if (this.foreground) {
-      for (const slot of this.slots) {
-        if (slot.active && !slot.active.started) {
-          slot.active = null;
-          this.counters.revokedByForeground += 1;
-        }
-      }
-    }
-    return this.status();
+    return this.status(atMs);
   }
 
   status(atMs = this.now()) {
@@ -115,6 +114,7 @@ export class LeaseGuard {
       token,
       clientId: typeof clientId === "string" ? clientId.slice(0, 64) : null,
       issuedAtMs: atMs,
+      estimatedServiceMs,
       expiresAtMs,
       started: false,
     };
@@ -150,13 +150,28 @@ export class LeaseGuard {
       this.counters.duplicateStartRejected += 1;
       return { ok: false, status: 409, code: "DUPLICATE_START" };
     }
+    if (this.foregroundAtMs !== null &&
+        atMs + slot.active.estimatedServiceMs + this.guardMs > this.foregroundAtMs) {
+      slot.active = null;
+      this.counters.revokedByForeground += 1;
+      return { ok: false, status: 409, code: "DRAIN" };
+    }
     slot.seenToken = Math.max(slot.seenToken, token);
     slot.active.started = true;
     slot.active.startedAtMs = atMs;
     return { ok: true, status: 200, slotIndex, token, leaseId };
   }
 
-  release({ leaseId, slotIndex, token } = {}, completed = false) {
+  // Clients may cancel a pending grant. Only the worker can finish a started job.
+  release(grant = {}, completed = false) {
+    return this.#clear(grant, completed, completed);
+  }
+
+  finish(grant, succeeded) {
+    return this.#clear(grant, true, succeeded);
+  }
+
+  #clear({ leaseId, slotIndex, token }, started, succeeded) {
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= this.slots.length) {
       return false;
     }
@@ -164,7 +179,8 @@ export class LeaseGuard {
     if (!slot.active || slot.active.leaseId !== leaseId || slot.active.token !== token) {
       return false;
     }
-    if (completed && slot.active.started) this.counters.completed += 1;
+    if (slot.active.started !== started) return false;
+    if (succeeded) this.counters.completed += 1;
     slot.active = null;
     return true;
   }

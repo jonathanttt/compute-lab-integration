@@ -1,5 +1,7 @@
 # Compute Lab · Rust inference and network scheduling
 
+**Compute Lab 09 / 09** · [All labs](#lab-directory) · [Previous lab](https://github.com/jonathanttt/mesh-llm-bridge)
+
 [CPU batch replay](https://jonathanttt.github.io/compute-lab-integration/) · [8 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html) · [17 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html#campus) · [Run Rust locally](RUST.md) · [Two-PC simulation](https://jonathanttt.github.io/compute-lab-integration/#sim) · [Hardware guide](HARDWARE.md)
 
 ## Two independent experiments
@@ -8,6 +10,36 @@
 
 - **Measured CPU batch** — Start two persistent llama.cpp processes on one PC and compare three workloads in both orders. In the [saved run](batch-sample.mjs) the controller picked the faster worker in six of six comparable trials. A second phase sent six live jobs through two FIFO queues with a synthetic foreground deadline on B. [Reproduce with PowerShell](RUST.md) using `.\run-cpu.ps1 -Batch`.
 - **Simulated network** — [Edit the topology](https://jonathanttt.github.io/compute-lab-integration/network.html) connecting eight or seventeen hosts through Ethernet, Wi-Fi, switches, access points and routers. Follow requests and replies over a busy trunk, move a foreground deadline or disconnect a router. All costs here are synthetic. See [model and limits](NETWORK.md).
+
+## Lab directory
+
+| Lab | Decision | Repository | Interactive demo |
+| --- | --- | --- | --- |
+| 01 · Measurement | How often does a good average hide a slow reply? | [rtt-replay-lab](https://github.com/jonathanttt/rtt-replay-lab) | [Open 01](https://jonathanttt.github.io/rtt-replay-lab/) |
+| 02 · Availability | When should a shared PC stop accepting jobs? | [desktop-lending-guard](https://github.com/jonathanttt/desktop-lending-guard) | [Open 02](https://jonathanttt.github.io/desktop-lending-guard/) |
+| 03 · Capacity | Can every stage reserve its GPU before work starts? | [stage-gang-lab](https://github.com/jonathanttt/stage-gang-lab) | [Open 03](https://jonathanttt.github.io/stage-gang-lab/) |
+| 04 · Network | When is a second interface worth switching to? | [multi-nic-path-selector](https://github.com/jonathanttt/multi-nic-path-selector) | [Open 04](https://jonathanttt.github.io/multi-nic-path-selector/) |
+| 05 · Placement | Can a distant idle worker beat a nearby busy one? | [network-aware-placement](https://github.com/jonathanttt/network-aware-placement) | [Open 05](https://jonathanttt.github.io/network-aware-placement/) |
+| 06 · Migration | Will the saved compute time pay for the move? | [adaptive-workload-migration](https://github.com/jonathanttt/adaptive-workload-migration) | [Open 06](https://jonathanttt.github.io/adaptive-workload-migration/) |
+| 07 · Execution | Where can the operators run without exceeding capacity? | [dora-placement-planner](https://github.com/jonathanttt/dora-placement-planner) | [Open 07](https://jonathanttt.github.io/dora-placement-planner/) |
+| 08 · Verification | Which worker actually answered the request? | [mesh-llm-bridge](https://github.com/jonathanttt/mesh-llm-bridge) | [Open 08](https://jonathanttt.github.io/mesh-llm-bridge/) |
+| 09 · Integration | How do the policies behave together? | [compute-lab-integration](./) | [Open 09](https://jonathanttt.github.io/compute-lab-integration/) |
+
+<details>
+<summary>How the eight experiments connect to Lab 09</summary>
+
+1. [rtt-replay-lab](https://github.com/jonathanttt/rtt-replay-lab) compares past path policies on paired samples. This diagnostic has no vote in live path selection.
+2. [desktop-lending-guard](https://github.com/jonathanttt/desktop-lending-guard) checks near-host eligibility with a foreground and power scenario.
+3. [stage-gang-lab](https://github.com/jonathanttt/stage-gang-lab) plans contiguous stages and checks all reservations and warmups together.
+4. [multi-nic-path-selector](https://github.com/jonathanttt/multi-nic-path-selector) selects the remote path from a rolling RTT and loss window.
+5. [network-aware-placement](https://github.com/jonathanttt/network-aware-placement) ranks eligible whole-model workers, including the real CPU dispatch path.
+6. [adaptive-workload-migration](https://github.com/jonathanttt/adaptive-workload-migration) estimates whether moving a later batch job pays for its checkpoint and warmup.
+7. [dora-placement-planner](https://github.com/jonathanttt/dora-placement-planner) pins the chosen stage graph to example machines in a Dora descriptor.
+8. [mesh-llm-bridge](https://github.com/jonathanttt/mesh-llm-bridge) builds the illustrative topology lock and verifies the target provider.
+
+The [source manifest](sources.json) pins copied modules to Git commits and SHA-256 digests. Tests check the local copies. Updating an independent demo does not silently change the integrated policy.
+
+</details>
 
 ## Earlier single-request experiment
 
@@ -90,19 +122,6 @@ Reproduction inputs are external and are not redistributed.
 
 - [llama.cpp b13418](https://github.com/ggml-org/llama.cpp/releases/tag/b13418) Windows CPU x64 ZIP, SHA-256 `04e64b1c07fb7ef70a332fcb6ed44accbc444ef56600b3b4046cfdbf870d36b9`
 - [stories15M-q4_0.gguf](https://huggingface.co/ggml-org/models-moved/tree/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas), SHA-256 `66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739`
-
-## How the eight experiments connect
-
-1. [rtt-replay-lab](https://github.com/jonathanttt/rtt-replay-lab) compares past path policies on paired samples. This diagnostic has no vote in live path selection.
-2. [desktop-lending-guard](https://github.com/jonathanttt/desktop-lending-guard) checks near-host eligibility with a foreground and power scenario.
-3. [stage-gang-lab](https://github.com/jonathanttt/stage-gang-lab) plans contiguous stages and checks all reservations and warmups together.
-4. [multi-nic-path-selector](https://github.com/jonathanttt/multi-nic-path-selector) selects the remote path from a rolling RTT and loss window.
-5. [network-aware-placement](https://github.com/jonathanttt/network-aware-placement) ranks eligible whole-model workers, including the real CPU dispatch path.
-6. [adaptive-workload-migration](https://github.com/jonathanttt/adaptive-workload-migration) estimates whether moving a later batch job pays for its checkpoint and warmup.
-7. [dora-placement-planner](https://github.com/jonathanttt/dora-placement-planner) pins the chosen stage graph to example machines in a Dora descriptor.
-8. [mesh-llm-bridge](https://github.com/jonathanttt/mesh-llm-bridge) builds the illustrative topology lock and verifies the target provider.
-
-The [source manifest](sources.json) pins copied modules to Git commits and SHA-256 digests. Tests check the local copies. Updating an independent demo does not silently change the integrated policy.
 
 ## Modeling limits
 

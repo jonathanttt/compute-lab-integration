@@ -43,35 +43,45 @@ export function catalogRows(state, report, jobIndex) {
 }
 
 const template = `<style>
-  .cat-pane{color-scheme:dark;background:#101a27;color:#e7f0fa;min-width:0;display:grid;gap:11px}
-  .cat-pane .cat-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
-  .cat-pane .cat-title{font-size:14px;line-height:1.5;letter-spacing:0}
-  .cat-pane .cat-target{font-size:12px;color:#9caec1;font-weight:500}
-  .cat-pane .cat-filter{background:#152333;color:#d8e7f7;border:1px solid #30445b;border-radius:7px;font-size:12px;padding:6px;width:auto;cursor:pointer}
-  .cat-pane .cat-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
-  .cat-pane button.cat-entry{display:grid;grid-template-columns:25px minmax(0,1fr) auto;align-items:center;gap:1px 8px;padding:9px 10px;text-align:left;width:100%;background:#131f2d;color:#e7f0fa;border:1px solid #263645;border-radius:10px;line-height:1.5;font-weight:500}
+  .cat-pane{--ink:#eef3f8;--muted:#98a6b4;--cat-line:#202930;--cat-blue:#539dff;--cat-pad:17px;container:catalog / inline-size;color-scheme:dark;min-width:0;color:var(--ink);font-size:13px;line-height:1.5}
+  .cat-pane .cat-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:10px var(--cat-pad)}
+  .cat-pane .cat-target{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+  .cat-pane .cat-filter{background:#10171d;color:var(--ink);border:1px solid #2a353e;border-radius:7px;font-size:13px;padding:5px 7px;width:auto;cursor:pointer}
+  .cat-pane .cat-list{border-bottom:1px solid var(--cat-line)}
+  .cat-pane button.cat-entry{display:grid;grid-template-columns:19px minmax(0,1fr) auto;align-items:center;gap:11px;padding:11px var(--cat-pad);text-align:left;width:100%;background:transparent;color:var(--ink);border:0;border-top:1px solid var(--cat-line);border-radius:0;line-height:1.5;font-weight:400}
   .cat-pane button.cat-entry[hidden]{display:none}
-  .cat-pane button.cat-entry[aria-pressed=true]{border-color:#64b5ff;background:#172e45}
-  .cat-pane button.cat-entry:hover{border-color:#64b5ff;background:#192e40}
-  .cat-pane :is(select,button):focus-visible{outline:2px solid #64b5ff;outline-offset:2px}
-  .cat-entry .cat-icon{grid-row:1/3;align-self:center;display:grid;place-items:center;color:#9caec1}
-  .cat-entry[aria-pressed=true] .cat-icon{color:#64b5ff}
+  .cat-pane button.cat-entry:hover{background:#ffffff06}
+  .cat-pane button.cat-entry[aria-pressed=true]{background:#539dff10;box-shadow:inset 2px 0 var(--cat-blue)}
+  .cat-pane :is(select,button):focus-visible{outline:2px solid var(--cat-blue);outline-offset:-2px}
+  .cat-entry .cat-icon{display:grid;place-items:center;color:var(--muted)}
+  .cat-entry[aria-pressed=true] .cat-icon{color:var(--cat-blue)}
   .cat-entry .cat-check,.cat-entry[aria-pressed=true] .cat-box{display:none}
   .cat-entry[aria-pressed=true] .cat-check{display:block}
-  .cat-entry .cat-name{font-size:13px;font-weight:650;overflow-wrap:anywhere}
-  .cat-entry .cat-gib{font-size:12px;font-weight:600;text-align:right;white-space:nowrap;color:#cfdef0}
-  .cat-entry[aria-pressed=true] .cat-gib{color:#83c5ff}
-  .cat-entry .cat-count,.cat-entry .cat-status{font-size:12px;color:#9caec1;overflow-wrap:anywhere}
-  .cat-entry .cat-count{text-align:right}
-  .cat-entry[data-phase=warm] .cat-status{color:#5cdbba}
-  .cat-entry[data-phase=cold] .cat-status{color:#ffca8a}
-  .cat-pane .cat-note,.cat-pane .cat-empty{font-size:12px;line-height:1.65;color:#9caec1;margin:0}
-  .cat-pane .cat-empty{padding:10px 0;color:#ffca8a}
+  .cat-entry .cat-name{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+  .cat-entry .cat-meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 7px;color:var(--muted);font-size:13px;margin-top:1px}
+  .cat-entry .cat-count,.cat-entry .cat-gib{white-space:nowrap}
+  .cat-entry .cat-count:before{content:"·";margin-right:7px}
+  .cat-entry .cat-status{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 9px;font-size:13px;white-space:nowrap;color:#a3afbb;background:#98a6b412}
+  .cat-entry .cat-status:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .cat-entry[data-phase=warm] .cat-status{color:#64d7af;background:#56d6af10}
+  .cat-entry[data-phase=cold] .cat-status{color:#e7b779;background:#f1b86e10}
+  .cat-pane .cat-note,.cat-pane .cat-empty{font-size:13px;line-height:1.65;color:var(--muted);padding:12px var(--cat-pad);margin:0}
+  @container catalog (max-width:300px){
+    .cat-pane :is(.cat-top,button.cat-entry,.cat-note,.cat-empty){--cat-pad:11px}
+    .cat-pane button.cat-entry{gap:7px}
+    .cat-entry .cat-meta{font-size:12px;gap:0 5px}
+    .cat-entry .cat-count:before{margin-right:5px}
+    .cat-entry .cat-status{font-size:12px;gap:4px;padding:3px 7px}
+  }
+  @container catalog (max-width:240px){
+    .cat-pane button.cat-entry{grid-template-columns:19px minmax(0,1fr);row-gap:5px}
+    .cat-entry .cat-status{grid-column:2;justify-self:start}
+  }
   @media(pointer:coarse){.cat-pane .cat-filter{min-height:44px}}
 </style>
 <div class="cat-pane">
   <div class="cat-top">
-    <div><h3 class="cat-title">情境模型</h3><div class="cat-target"></div></div>
+    <div class="cat-title cat-target"></div>
     <select class="cat-filter" aria-label="篩選情境模型">
       <option value="all">全部</option>
       <option value="eligible">可執行</option>
@@ -79,16 +89,18 @@ const template = `<style>
   </div>
   <div class="cat-list" role="group" aria-label="切換整批最低顯存"></div>
   <p class="cat-empty" role="status" hidden>這一筆沒有可執行的模型。</p>
-  <p class="cat-note">規格為虛構情境。切換只改整批顯存門檻。各列顯示該筆可執行台數與預選主機送出時的狀態。冷啟動為 0 視為已熱機。</p>
+  <p class="cat-note">虛構模型，切換僅調整整批顯存門檻。狀態以派工時的預選主機為準，冷啟動 0 ms 視為已熱機。</p>
 </div>`;
 
 const entry = `<span class="cat-icon" aria-hidden="true">
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">
     <path class="cat-box" d="M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
     <g class="cat-check"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></g>
   </svg></span>
-  <span class="cat-name"></span><span class="cat-gib"></span>
-  <span class="cat-status"></span><span class="cat-count"></span>`;
+  <span><span class="cat-name"></span>
+    <span class="cat-meta"><span class="cat-gib"></span><span class="cat-count"></span></span>
+  </span>
+  <span class="cat-status"></span>`;
 
 export function mountCatalog(root, onPick) {
   root.innerHTML = template;
@@ -128,7 +140,7 @@ export function mountCatalog(root, onPick) {
         const status = row.phase === "unavailable" ? "不可用" :
           row.selected + " · " + (row.phase === "warm" ? "已熱機" : "待冷啟動");
         b.querySelector(".cat-status").textContent = status;
-        b.querySelector(".cat-count").textContent = row.hosts.length + " 台";
+        b.querySelector(".cat-count").textContent = row.hosts.length + " 台可用";
         b.title = row.hosts.length ? "可執行主機 " + row.hosts.join("、") : "切換以查看阻擋原因";
       });
       refreshFilter();

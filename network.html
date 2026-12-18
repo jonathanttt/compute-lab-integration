@@ -11,40 +11,40 @@
 </head>
 <body>
 <header><div class="wrap mast"><div class="row">
-  <a class="brand" href="./index.html"><svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m18 4 13 8v13l-13 7-13-7V12l13-8Zm0 14L5 12m13 6 13-6m-13 6v14"/><circle cx="18" cy="18" r="4" fill="currentColor"/></svg>Compute Lab</a>
-  <span class="lab-name">AC　/　網路拓樸</span></div>
-  <div class="row"><a href="./index.html">Rust 單機實驗 ↗</a><a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub ↗</a></div></div></header>
+  <a class="brand" href="./index.html"><svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m18 4 13 8v13l-13 7-13-7V12l13-8Zm0 14L5 12m13 6 13-6m-13 6v14"/><circle cx="18" cy="18" r="4" fill="currentColor"/></svg><span>Compute <em>Lab</em></span></a>
+  <h1>網路模擬</h1><a class="cpu-link" href="./index.html">Rust 實測</a></div>
+  <div class="row"><a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub ↗</a></div></div></header>
 <main class="wrap">
-  <div class="row main-title">
-    <h1>網路總覽 <span class="sim-badge">●　模擬環境</span></h1>
-    <div class="row" id="scale"><button id="small">8 台 · 雙區</button><button id="campus">17 台 · 園區</button></div>
-  </div>
   <div id="net-stats"></div>
   <div class="row case-row">
+    <div class="row" id="scale" role="group" aria-label="拓樸規模"><button id="small">8 台 · 雙區</button><button id="campus">17 台 · 園區</button></div>
     <div id="cases" class="row" role="group" aria-label="網路情境"></div>
-    <button id="reset">↺ 還原情境</button>
+    <button id="reset" title="還原情境" aria-label="還原情境"><svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true"><path d="M4 3v6h6M4 9a8.5 8.5 0 1 1 0 6"/></svg>還原</button>
   </div>
-  <p id="brief"></p>
   <div class="net-grid">
     <section>
       <div id="map-box">
-        <div class="row map-top"><b id="route-title"></b>
-          <div class="row map-actions"><button id="less" aria-label="縮小">−</button><button id="original" aria-label="原始大小">100%</button><button id="more" aria-label="放大">＋</button><button id="expand" aria-pressed="false">⛶ 放大檢視</button></div>
+        <div class="row map-top">
+          <div class="row"><h2>網路拓樸</h2><span id="route-title"></span></div>
+          <div class="row map-actions"><button id="toggle">▶ 播放</button>
+          <select id="speed" aria-label="速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+            <button id="expand" aria-pressed="false">⛶ 放大檢視</button></div>
         </div>
-        <div id="viewport"><div id="canvas">
-          <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="網路拓樸與傳送路線"></svg>
-          <div id="vertices"></div>
-        </div></div>
-        <div class="row map-tail">
-          <div class="row net-key"><span>── 有線</span><span>┄┄ Wi-Fi</span><span>━━ WAN</span><span>● 本次路徑</span><span>× 停用</span></div>
-          <span id="clock"></span>
+        <div class="map-surface">
+          <div class="row map-hud"><span id="clock"></span><div class="row map-zoom"><button id="less" aria-label="縮小">−</button><button id="original" aria-label="原始大小">100%</button><button id="more" aria-label="放大">＋</button></div></div>
+          <div id="viewport"><div id="canvas">
+            <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="網路拓樸與傳送路線"></svg>
+            <div id="vertices"></div>
+          </div></div>
+          <div class="row map-tail"><p id="path"></p>
+            <div class="row net-key"><span>有線</span><span>Wi-Fi</span><span>WAN</span><span>停用</span></div>
+          </div>
+          <div id="frame"><i></i></div>
         </div>
-        <div class="row"><p id="path"></p><span id="model-tag"></span></div>
-        <div id="frame"><i></i></div>
-        <div class="row net-buttons"><div><button id="toggle">▶ 播放</button><button id="restart">重播</button>
-          <select id="speed" aria-label="速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
-          <div><button id="whole" aria-pressed="false">整批播放</button><button id="back">上一筆</button><button id="next">下一筆</button></div></div>
+        <div class="row net-buttons"><span id="model-tag"></span>
+          <div><button id="whole" aria-pressed="false">整批播放</button><button id="restart">重播</button><button id="back">上一筆</button><button id="next">下一筆</button></div></div>
       </div>
+      <p id="brief"></p>
       <div id="jobs" role="group" aria-label="派工順序"></div>
       <div class="tip" id="explain" aria-live="polite"></div>
     </section>
@@ -64,7 +64,7 @@
         <div class="wire-pair" id="inputs"></div>
       </details>
       </div>
-      <p class="muted">點選圖中設備或線路即可設定。合成數據僅供推演，沒有連線至實體主機。</p>
+      <p class="map-hint">點選主機或線路可調整設定。所有資料均為模擬。</p>
     </aside>
   </div>
   <section class="panel rank">

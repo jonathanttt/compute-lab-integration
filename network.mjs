@@ -101,7 +101,7 @@ function draw(job,r){
   const box=$("map");box.replaceChildren();$("vertices").replaceChildren();
   const w=box.clientWidth,h=box.clientHeight;
   const pixel=id=>{const [x,y]=coords(id);return [w*x/100,h*y/100]};
-  $("canvas").classList.toggle("compact",large&&w<695);
+  $("canvas").classList.toggle("compact",large&&(w<695||h<450));
   paths=new Map();
   const groups=new Map();
   for(const edge of cfg.edges){
@@ -111,7 +111,7 @@ function draw(job,r){
   }
   for(const e of cfg.edges){
     const off=!e.enabled||e.loss===100,hot=state.edges.find(l=>l.id===e.id).busy>=80;
-    const styles=["link-group",e.kind,off?"wire-off":"",hot?"cross":"",r?.edgeIds.includes(e.id)?"line-used":"",part===e.id?"selected":""];
+    const styles=["link-group",e.kind,off?"wire-off":"",hot?"cross":"",r?.edgeIds.includes(e.id)?"line-used":"",!$("tuning").hidden&&part===e.id?"selected":""];
     const g=svg("g",{"class":styles.join(" "),"data-edge":e.id});
     const [x,y]=pixel(e.from),[u,v]=pixel(e.to);
     const group=groups.get([e.from,e.to].sort().join("/"));
@@ -128,7 +128,7 @@ function draw(job,r){
       const t=svg("text",{x:(x+u+2*mx)/4,y:(y+v+2*my)/4-6,"text-anchor":"middle","font-size":12,fill:"#ffcc9c","pointer-events":"none"},g);
       t.textContent=off?"×":nice(e.mbps)+" Mbps";
     }
-    hit.onclick=()=>edit(e.id);
+    hit.onclick=()=>inspect(e.id);
     paths.set(e.id,{line:path,length:path.getTotalLength(),from:e.from});
   }
   dot=svg("circle",{r:5,fill:"#fafffb","pointer-events":"none"});
@@ -138,14 +138,14 @@ function draw(job,r){
     const [x,y]=coords(id),isHost=id.length===1;
     const route=job.routes.find(c=>c.id===id);
     const dim=route?.blocker||state.disabled.has(id);
-    const el=add($("vertices"),"button","",[isHost?"node":"infra",dim?"muted-node":"",r?.path.includes(id)?"used":"",part===id?"active":"",id===job.selected?"chosen":""].join(" "));
+    const el=add($("vertices"),"button","",[isHost?"node":"infra",dim?"muted-node":"",r?.path.includes(id)?"used":"",!$("tuning").hidden&&part===id?"active":"",id===job.selected?"chosen":""].join(" "));
     el.style.left=x+"%";el.style.top=y+"%";el.dataset.node=id;
     el.innerHTML=icon(id);
     const attr=isHost?(id==="A"?"起點 · ":"")+state.nodes.find(n=>n.id===id).gib+" GiB":dim?"離線":({P:"AP",R:"路由",S:"交換"})[id[0]];
     const info=add(el,"span");add(info,"strong",id);add(info,"small",attr);
     el.title=label(id)+" · "+(explain(route?.blocker)??attr);
     el.setAttribute("aria-label",el.title);
-    el.onclick=()=>edit(id);
+    el.onclick=()=>inspect(id);
     if(id===job.selected)worker=el;
   }
   phases=makePhases(job,r);
@@ -185,7 +185,7 @@ function comparison(job,r){
 function selectJob(i){
   index=i;progress=0;
   const job=report.jobs[index],r=job.routes.find(n=>n.id===job.selected);
-  $("route-title").textContent=(whole?"整批 · 聚焦第 ":"第 ")+(i+1)+" / "+report.jobs.length+" 筆 · "+kind[job.kind]+"任務"+(r?" → "+r.id:" · 未派工");
+  $("route-title").textContent=(whole?"追蹤第 ":"第 ")+(i+1)+" / "+report.jobs.length+" 筆 · "+kind[job.kind]+"任務"+(r?" → "+r.id:" · 未派工");
   $("path").textContent=r?r.path.length===1?"A 本機運算":"上傳　"+r.path.join(" → ")+"　· 回傳走原路":"無可用路徑或主機";
   $("model-tag").textContent="顯存門檻　"+state.requirements.gib+" GiB";
   for(const [j,b] of [...$("jobs").children].entries()){
@@ -214,10 +214,19 @@ function change(){
 function side(editor){
   $("catalog").hidden=editor;$("tuning").hidden=!editor;
   $("settings").setAttribute("aria-pressed",String(editor));$("models").setAttribute("aria-pressed",String(!editor));
+  for(const el of $("vertices").children)el.classList.toggle("active",editor&&el.dataset.node===part);
+  for(const el of $("map").querySelectorAll(".link-group"))el.classList.toggle("selected",editor&&el.dataset.edge===part);
+}
+function inspect(id){
+  if($("map-box").classList.contains("full-map"))expand(false);
+  edit(id);
+  const panel=$("settings").closest("aside");
+  const top=panel.getBoundingClientRect().top;
+  if(top<0||top>innerHeight-320)panel.scrollIntoView({block:"start"});
 }
 function edit(id){
-  side(true);
   part=id;$("parts").value=id;
+  side(true);
   const node=state.nodes.find(n=>n.id===id),edge=state.edges.find(e=>e.id===id);
   $("remove").disabled=!edge;
   $("wire-msg").textContent="";
@@ -235,8 +244,6 @@ function edit(id){
       const btn=add(root,"button",e.id+" · "+e.from+" ↔ "+e.to);btn.onclick=()=>edit(e.id);
     }
   }
-  for(const el of $("vertices").children)el.classList.toggle("active",el.dataset.node===id);
-  for(const el of $("map").querySelectorAll(".link-group"))el.classList.toggle("selected",el.dataset.edge===id);
 }
 function parts(){
   const list=$("parts");list.replaceChildren();
@@ -309,12 +316,22 @@ $("campus").onclick=()=>{large=true;reset("normal")};
 $("reset").onclick=()=>reset(scenario);
 $("parts").onchange=()=>edit($("parts").value);
 function size(z){
+  const viewport=$("viewport"),base=viewport.clientWidth;
+  const full=$("map-box").classList.contains("full-map");
+  const limit=window.innerHeight-(full?192:402);
+  const desired=large?base*.65:base*.5;
+  const height=Math.round(narrow.matches
+    ?large?Math.min(525,Math.max(390,base*1.14)):Math.min(615,base*1.57)
+    :Math.max(large?405:348,Math.min(full?limit:Math.min(desired,limit),full?1040:740)));
+  const center=(start,width,total)=>(start+width/2)/(total||1);
+  const cx=center(viewport.scrollLeft,base,viewport.scrollWidth);
+  const cy=center(viewport.scrollTop,viewport.clientHeight,viewport.scrollHeight);
   zoom=Math.max(1,Math.min(3,z));
-  const base=$("viewport").clientWidth;
-  const height=large?Math.min(700,Math.max(375,base*.69)):narrow.matches?Math.min(620,base*1.66):Math.min(545,Math.max(365,base*.49));
-  $("viewport").style.height=height+"px";
+  viewport.style.height=height+"px";
   $("canvas").style.width=zoom*100+"%";
   $("canvas").style.height=height*zoom+"px";
+  viewport.scrollLeft=Math.round(cx*viewport.scrollWidth-base/2);
+  viewport.scrollTop=Math.round(cy*viewport.scrollHeight-viewport.clientHeight/2);
   $("less").disabled=zoom<=1;$("more").disabled=zoom>=3;$("original").textContent=Math.round(zoom*100)+"%";
 }
 $("more").onclick=()=>size(zoom+.5);

@@ -93,6 +93,17 @@ report the same model path. Append `--prefer far` to force the second.
 The backend is unverified. Both commands measure whole, non-streaming
 requests on one PC.
 
+For two private-LAN hosts with worker-enforced Lease TTL + per-slot fencing
+and foreground revocation, wrap each local `llama-server` with `lan-guard.mjs`:
+
+```powershell
+# On worker B (192.168.1.20) and worker A (127.0.0.1):
+node lan-guard.mjs --guard --upstream 127.0.0.1:8080 --listen <bind-ipv4>:8190 --capacity-gib 24 --slot-gib 16 --lease-ms 300
+
+# On client A: measure /health P95 + jitter, acquire atomic lease, and retarget on contention
+node lan-guard.mjs --endpoints near=127.0.0.1:8190,far=192.168.1.20:8190
+```
+
 ## 5. Probe an existing Mesh-LLM deployment
 
 `node measure.mjs --fixture` exercises HTTP streaming against a synthetic

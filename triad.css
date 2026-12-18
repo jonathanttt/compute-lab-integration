@@ -1,0 +1,39 @@
+.tri-layout{grid-template-columns:minmax(0,1fr) 320px}
+.tri-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.tri-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tri-card span{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.tri-card strong{font:600 24px/1.25 var(--mono);color:var(--ink)}
+.tri-card small{display:block;margin-top:4px;font-size:12px;color:var(--dim)}
+.tri-head{margin-bottom:10px}
+.tri-scroll{overflow-x:auto}
+#policy-table th,#policy-table td,#guard-table th,#guard-table td{padding:10px 9px;font-size:13px;white-space:nowrap}
+#guard-table td{white-space:normal;text-align:left;vertical-align:top;line-height:1.6}
+#guard-table th{text-align:left}
+#policy-table tbody tr{cursor:pointer;transition:background .12s}
+#policy-table tbody tr:hover{background:var(--soft)}
+#policy-table tbody tr[aria-selected=true]{background:#539dff17;box-shadow:inset 3px 0 var(--blue)}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font:600 12px/1.5 var(--mono)}
+.badge.ok{background:#6bdcba1f;color:var(--jade);border:1px solid #6bdcba45}
+.badge.base{background:#8ac0ff1a;color:var(--sky);border:1px solid #8ac0ff40}
+.badge.no{background:#fbb3791f;color:var(--orange);border:1px solid #fbb37945}
+.tri-foot{margin-top:10px}
+.tri-group{display:grid;gap:6px}
+.seg{display:grid;grid-template-columns:1fr;gap:5px}
+.seg button{text-align:left;font-size:13px;padding:8px 10px}
+.tri-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-bottom:10px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.dot.f{background:#539dff}
+.dot.b{background:#6bdcba}
+.dot.l{background:#a78bfa}
+.dot.x{background:#ff7b72}
+.tri-bars{display:flex;align-items:flex-end;gap:3px;height:150px;padding:12px 8px 4px;border:1px solid var(--line);border-radius:8px;background:repeating-linear-gradient(to top,#1b252f 0 1px,transparent 1px 36px)}
+.tri-bars i{flex:1;min-width:4px;border-radius:3px 3px 0 0;position:relative}
+.tri-bars i.f{background:#539dff}
+.tri-bars i.b{background:#6bdcba}
+.tri-bars i.l{background:#a78bfa}
+.tri-bars i.x{background:#ff7b72}
+.tri-bars i.focal{outline:1px solid #fff9}
+@media(max-width:960px){
+  .tri-layout{grid-template-columns:minmax(0,1fr)}
+  .tri-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

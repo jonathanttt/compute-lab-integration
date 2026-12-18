@@ -20,6 +20,56 @@ The default campus sends the first request through R1 and R2 to F. Choose the co
 - **Host** — change compute time multiplier, first-use startup, usable VRAM, trust, power, online state, energy and SSD write allowances, local borrowing hours and foreground return. A multiplier of 0.5 halves compute time.
 - **Link** — select Ethernet, Wi-Fi or WAN to load a timing and capacity preset. Then adjust RTT, jitter, loss, bandwidth, background traffic or link availability. Switching presets preserves background load and the connection toggle. Disabling infrastructure disconnects its incident links.
 
+## Execution modes
+
+[Open 四種執行方式](https://jonathanttt.github.io/compute-lab-integration/network.html#modes) for one inference on the 17-host campus. The [four-step walkthrough](README.md#one-inference-four-execution-modes) changes the recommendation three times while keeping the same task and all four options feasible. The estimates come from [mode-engine.mjs](mode-engine.mjs). The browser does not launch HP Z Boost, llama.cpp or Mesh-LLM.
+
+### Read the decision
+
+- Hover over a host to see usable memory, service factor, cold start and foreground time. Hover over a link to inspect nominal and usable bandwidth, RTT, loss and jitter. The access link at A shows the extra jitter separately.
+- Click a feasible mode to preview its route. The recommendation stays in green. The animation shows representative exchanges at a teaching pace. Use the cost table for the predicted elapsed time.
+- The scans vary one input at a time over every integer from 0 to 128 extra waits or 0 to 80 ms extra jitter. Each point can choose a different route, host or pair. Editing the topology changes the thresholds. For the examples below use the original campus.
+
+### One task, four ways to carry it
+
+A submits 128 input tokens and requests 32 output tokens. The task needs 8 GiB and takes 520 ms on a worker with service factor 1. Input and final reply are fixed at 1 MB and 0.04 MB, including illustrative application data. All remote plans return the final answer through the first worker. The model charges each remote plan the common remote delay once.
+
+| Mode | Compute and memory | Network exchanges |
+| --- | --- | --- |
+| Local | A needs all 8 GiB. Compute takes 520 ms × A's factor. | None. |
+| Borrow a GPU | A runs the application using one remote GPU with at least 8 GiB available. Bulk data is assumed cached. | One request/reply plus the extra waits set by the synchronization slider. Each extra wait models a blocking round trip that cannot overlap compute. Control payloads are assumed negligible. |
+| Remote inference (RPC) | One worker holds the entire model. Its service queue adds the configured RPC delay. | One request/reply. Internal GPU synchronization stays on the worker. |
+| Two stages | Two distinct remote workers each need 4 GiB. Compute takes 260 ms × the sum of their factors. | One request/reply between A and stage 1, plus 32 round trips between stages for activations and sampled token IDs. |
+
+The synchronization slider counts **extra exposed waits per task**. A CUDA call might overlap other work or be batched with other calls. A count of zero still leaves the one remote request/reply. In the split plan, prefill processes 128 inputs, followed by 31 single-token inputs. Each input sends a 4,096-element FP16 vector across the cut, and each output returns a 4-byte token ID. The two stages therefore exchange `(128 + 31) × 8,192 + 32 × 4 = 1,302,656` bytes. The dependent stages execute in sequence and warm up concurrently. Startup costs the larger cold-start value for a pair, or the selected host's cold-start value otherwise.
+
+### Routing and eligibility
+
+The engine evaluates each eligible host and every ordered pair of eligible remote hosts. Effective VRAM is the smaller of host VRAM and the per-host cap. Set **顯存受限** to cap every host at 4 GiB. Both halves must fit separately. Hosts must pass the campus online, trust, power, energy, storage and local-hour checks. Each participating worker must finish the entire plan plus its guard before or at its foreground deadline. A must be online to submit any request.
+
+For each exchange profile, Dijkstra minimizes the sum of the following link costs. Only infrastructure can forward traffic. Outbound and return traffic use the same links in reverse order. Use the combined outgoing and returning decimal MB and the number of exposed round trips for **that exchange**. A split plan adds its two exchange costs.
+
+```text
+effective Mbps = link Mbps × (1 − busy % / 100)
+attempt factor = 1 / (1 − loss % / 100)
+transfer ms    = combined MB × 8000 / effective Mbps × attempt factor
+sync ms        = round trips × link RTT × attempt factor
+jitter ms      = round trips × (link jitter + access margin) × attempt factor
+total ms       = queue + compute + cold start + sum of transfer, sync and jitter over all hops
+```
+
+The extra access margin applies only on the link touching A. Link jitter applies on every hop. This stress case assumes sustained interference across waits. It has no statistical p95 interpretation. Loss uses a geometric retry approximation. Disabled links and 100% loss are disconnected. There are no batch reservations, packet traces, shared radio contention, transport handshakes or mid-request migration in this comparison. The batch simulation below uses a separate seeded timing model.
+
+Lowest feasible total wins. Exact ties follow campus order within a mode and table order across modes. If every mode is blocked the engine declines the task.
+
+### Check the turning points
+
+On **少量同步**, the path to F has 14 ms of base RTT and 1.8 ms of link jitter. With the extra 1 ms at A, each exposed wait costs 16.8 ms. Nine extra waits cost 151.2 ms. Ten cost 168 ms, exceeding the 160 ms RPC queue. This switches the winner to RPC. With four extra waits, raising only the access margin from 24 to 25 ms crosses the same queue threshold.
+
+On **連線不穩**, the shared remote delay is 390 ms. Sweep only the access margin. Borrowing wins through 24 ms, RPC wins from 25 through 64 ms, and local execution wins at 65 ms when F's RPC estimate reaches 728.6 ms against A's 728 ms. These breakpoints depend on the current topology and all other controls.
+
+Run `node --test mode-engine.test.mjs` for deterministic checks of cost arithmetic, memory and deadline gates, alternate paths, disconnected hosts and scan results. Run `node --test` for the repository suite.
+
 ## Try these comparisons
 
 Start each comparison from the named preset with seed 42. Follow the same task and compare its candidate routes.

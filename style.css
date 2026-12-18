@@ -21,6 +21,10 @@ header{background:var(--surface);border-bottom:1px solid var(--line)}
 .code:hover{background:var(--soft);text-decoration:none}
 .intro{padding:21px 0 12px}
 .lab-switch{padding-top:16px}
+.net-entries{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.net-entries a:first-child{font-size:13px;color:#87bcff;font-weight:600;padding:6px}
+@media(max-width:850px){.net-entries{width:100%;justify-content:space-between;gap:3px}}
+@media(max-width:405px){.net-entries a:first-child,.net-entries #network-link{font-size:12px;padding:5px 3px}}
 #network-link{display:inline-block;border:1px solid #2b4258;color:#87bcff;font-weight:550;padding:8px 11px;border-radius:7px;font-size:13px}
 #network-link:hover{background:#16283b;text-decoration:none}
 @media(max-width:850px){.lab-switch [role=group]{order:3;width:100%}.lab-switch [role=group] button{flex:1;padding:8px 1px;font-size:12px}#network-link{font-size:13px;padding:6px}}

@@ -109,7 +109,7 @@ function element(parent, tag, text, cls) {
 }
 
 /** Mount for a new selection. Call the returned refresh after changing batch requirements. */
-export function mountControls(root, {node, edge, requirements, onChange}) {
+export function mountControls(root, {node, edge, requirements, onChange, vramCap=null}) {
   if (!!node === !!edge) throw new Error("Select one worker or one link");
   const raw = node || edge;
   root.innerHTML = template;
@@ -178,7 +178,7 @@ export function mountControls(root, {node, edge, requirements, onChange}) {
     fields(card, [["factor", "耗時倍率 ×"], ["coldMs", "冷啟動 ms"]]);
     const budget = element(card, "div", undefined, "nc-group");
     fields(budget, [["gib", "可借顯存 GiB"], ["wh", "可用電量 Wh"], ["writeMiB", "SSD 可寫 MiB"]]);
-    element(budget, "small", "按整批需求檢查。改用電池即停止借用。", "nc-hint");
+    element(budget, "small", vramCap?"比較時另套用單機上限。完整模型需 8 GiB，分層時每台遠端需 4 GiB。":"按整批需求檢查。改用電池即停止借用。", "nc-hint");
     const time = element(card, "div", undefined, "nc-group");
     fields(time, [["untilMs", "前景回來 ms"], ["guardMs", "交班預留 ms"]]);
     element(time, "small", "從模擬起點計時，留空不限，填 0 表示前景使用中。", "nc-hint");
@@ -197,11 +197,17 @@ export function mountControls(root, {node, edge, requirements, onChange}) {
   function refresh() {
     for (const [input, sync] of inputs) if (input !== input.ownerDocument.activeElement) sync();
     if (node) {
-      const reasons = blockers(node, requirements);
+      const capacity = vramCap ? Math.min(node.gib,vramCap()) : node.gib;
+      const reasons = vramCap ? blockers({...node,gib:capacity},{...requirements,gib:node.id==="A"?8:4}) : blockers(node, requirements);
       status.dataset.stop = String(reasons.length > 0);
       status.textContent = reasons.length ? "暫停借用 · " + reasons.join("、")
         : node.untilMs === null ? "通過整批門檻"
         : "通過整批門檻 · 需在 " + (node.untilMs - node.guardMs) + " ms 內完成";
+      if(vramCap){
+        const ready=capacity<8?"僅可分層":"可放完整模型";
+        const deadline=node.untilMs===null?"":" · 須在 "+(node.untilMs-node.guardMs)+" ms 內完成";
+        status.textContent="有效 "+capacity+" GiB · "+(reasons.length?reasons.join("、"):ready+deadline);
+      }
       const minutes = Math.floor(localHour(node, requirements) * 60);
       const two = n => String(n).padStart(2, "0");
       hours.textContent = "當地 " + two(Math.floor(minutes / 60)) + ":" + two(minutes % 60) +

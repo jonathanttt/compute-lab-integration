@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./network.css">
 <link rel="stylesheet" href="./race-panel.css">
+<link rel="stylesheet" href="./mode-panel.css">
 </head>
 <body>
 <header><div class="wrap mast"><div class="row">
@@ -17,11 +18,14 @@
   <div class="row"><a class="code" href="https://github.com/jonathanttt/compute-lab-integration">GitHub ↗</a></div></div></header>
 <main class="wrap">
   <div id="net-stats"></div>
+  <div class="mode-only" id="mode-stats" aria-label="同一份工作比較四種方式"></div>
   <div id="race-stats" class="race-only" aria-label="GPU F 當前狀態"></div>
   <div class="row case-row">
-    <div class="row" id="scale" role="group" aria-label="拓樸與實驗"><button id="small">8 台 · 雙區</button><button id="campus">17 台 · 園區</button><button id="open-race" aria-pressed="false">GPU 爭用</button></div>
+    <div class="row" id="scale" role="group" aria-label="拓樸與實驗"><button id="small">8 台 · 雙區</button><button id="campus">17 台 · 園區</button><button id="open-modes" aria-pressed="false">四種執行方式</button><button id="open-race" aria-pressed="false">GPU 爭用</button></div>
+    <div class="mode-only" id="mode-cases" role="group" aria-label="四種執行方式的情境"></div>
     <div id="cases" class="row" role="group" aria-label="網路情境"></div>
-    <span class="race-only race-caption">17 台園區　·　A 與 M 同時看見 F 的剩餘顯存，各要 16 GiB</span>
+    <button class="mode-only" id="go-lesson">四步看翻盤 ↓</button>
+    <span class="race-only race-caption">A 與 M 各要 16 GiB　·　滑過節點或輕觸 F 查看當下預約</span>
     <button id="reset" title="還原情境" aria-label="還原情境"><svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" aria-hidden="true"><path d="M4 3v6h6M4 9a8.5 8.5 0 1 1 0 6"/></svg>還原</button>
   </div>
   <div class="net-grid">
@@ -48,6 +52,8 @@
         <div class="row net-buttons"><span id="model-tag"></span>
           <div><button id="whole" aria-pressed="false">整批播放</button><button id="restart">重播</button><button id="back">上一筆</button><button id="next">下一筆</button><button id="race-end" class="race-only">看結果</button></div></div>
       </div>
+      <div class="mode-only" id="mode-feedback" aria-live="polite"></div>
+      <div class="mode-only" id="mode-boundaries"></div>
       <p id="brief"></p>
       <div id="jobs" role="group" aria-label="派工順序"></div>
       <div class="tip" id="explain" aria-live="polite"></div>
@@ -55,6 +61,7 @@
     <aside id="race-side" class="panel race-only"></aside>
     <aside class="panel net-side">
       <div class="row side-tabs"><button id="models" aria-pressed="true">模型目錄</button><button id="settings" aria-pressed="false">拓樸設定</button></div>
+      <div class="mode-only" id="mode-side"></div>
       <div id="catalog"></div>
       <div id="tuning" hidden>
       <select id="parts" aria-label="選取主機、設備或線路"></select>
@@ -69,9 +76,19 @@
         <div class="wire-pair" id="inputs"></div>
       </details>
       </div>
-      <p class="map-hint">點選主機或線路可調整設定。所有資料均為模擬。</p>
+      <p class="map-hint">滑過節點或線路看詳情，點選可調整設定。觸控螢幕輕點一次查看，再點一次編輯。所有資料均為模擬。</p>
     </aside>
   </div>
+  <div class="mode-only" id="mode-detail"></div>
+  <section class="panel mode-only mode-method">
+    <div class="row"><h2>模型與限制</h2><button id="save-modes">下載決策與翻盤區間 JSON</button></div>
+    <details><summary>同一份推論，四種傳輸方式</summary>
+    <p>從 A 發出 1 MB、回覆 0.04 MB。固定 8 GiB、128 個輸入與 32 個輸出 token，基準計算 520 ms。所有時間都是合成估算。點選地圖的主機或線路，可在拓樸設定重算。情境只換比較參數，還原會重設整個園區。</p>
+    <p><b>本機推論</b> 留在 A。<b>借遠端 GPU</b> 假設資料已快取，以 HP Z Boost 類型的遠端 CUDA 為例。同步次數只計這份工作中無法和運算重疊的額外網路往返。<b>整筆遠端</b> 交給常駐推論服務，另計服務排隊，內部同步留在主機。<b>跨機分層</b> 兩台遠端各放一半，第一台和第二台逐步交換中間結果與 token，最後由第一台回覆 A。</p>
+    <p>控制項的 jitter 是 A 接入路徑每次往返額外承擔的延遲裕量。圖中還保留各段線路原有的抖動。這是持續干擾的壓力情境，沒有把它當作統計 p95。進度條按步驟放慢，重複同步只畫代表性往返。全程在瀏覽器模擬，未啟動 HP Z Boost、llama.cpp 或 Mesh-LLM。</p>
+    <p><a href="https://zdocs.datascience.hp.com/docs/boost/how-to-guides/performance-latency/example">HP 的同步實驗 ↗</a>　<a href="https://github.com/jonathanttt/compute-lab-integration/blob/main/NETWORK.md#execution-modes">模型公式與驗證 ↗</a></p>
+    </details>
+  </section>
   <section id="race-detail" class="race-only"></section>
   <section class="panel race-only race-method">
     <div class="row"><h2>這次比較了什麼？</h2><button id="save-race">下載四組事件 JSON</button></div>

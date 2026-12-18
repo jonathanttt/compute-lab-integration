@@ -4,7 +4,22 @@
 
 [CPU batch replay](https://jonathanttt.github.io/compute-lab-integration/) · [8 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html) · [17 hosts](https://jonathanttt.github.io/compute-lab-integration/network.html#campus) · [Run Rust locally](RUST.md) · [Two-PC simulation](https://jonathanttt.github.io/compute-lab-integration/#sim) · [Hardware guide](HARDWARE.md)
 
-## Two independent experiments
+## One inference, four execution modes
+
+[Open 四種執行方式 on the 17-host campus](https://jonathanttt.github.io/compute-lab-integration/network.html#modes). Start on the default map with **少量同步**. Keep each change for the next step. All four plans stay feasible for the same 8 GiB task.
+
+| Step | Change one input | Predicted winner | Finish |
+| --- | --- | --- | ---: |
+| 1 | Start with 4 extra waits and 1 ms extra jitter | Borrow F's GPU | 181.8 ms |
+| 2 | Raise **借卡同步次數** to 32 | Send the full request to F | 274.6 ms |
+| 3 | Expand **排隊與顯存** and raise **RPC 排隊時間** to 200 ms | Split the model across F and H | 287.7 ms |
+| 4 | Raise **遠端額外等待** to 500 ms | Run locally on A | 728.0 ms |
+
+For a second test, select **連線不穩** and vary only **網路抖動 Jitter**. The recommendation moves from borrowing a GPU at 0–24 ms to remote inference at 25–64 ms to local execution at 65–80 ms. Hover over a host or link to inspect its inputs. Click a feasible mode to preview its path without overriding the recommendation.
+
+These are synthetic estimates. The browser runs no HP Z Boost, llama.cpp or Mesh-LLM workload. See [costs, assumptions and tests](NETWORK.md#execution-modes).
+
+## CPU measurements and network simulations
 
 **[Run the GPU contention experiment](https://jonathanttt.github.io/compute-lab-integration/network.html#race)** in the campus simulator. Pause at 510 ms and switch between four policies to see which one lets a delayed command run on a reassigned slot. [Read the event model](NETWORK.md#two-schedulers-one-gpu).
 

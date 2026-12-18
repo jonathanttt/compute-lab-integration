@@ -6,6 +6,8 @@ import {mountCatalog} from "./net-catalog.mjs";
 import {mountStats} from "./net-stats.mjs";
 import {icon,moveMarker,atTime} from "./mesh-map.mjs";
 import {mountRacePlayer} from "./race-player.mjs";
+import {mountModePlayer} from "./mode-player.mjs";
+import {describePoint,mountMapInfo} from "./map-info.mjs";
 
 const $=id=>document.getElementById(id);
 const add=(parent,tag,text="",className="")=>{
@@ -31,8 +33,16 @@ const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const narrow=matchMedia("(max-width:670px)");
 let state,cfg,report,scenario,part,index,refresh,paths,phases,dot,worker;
 let playing=false,frame,progress=0,then=0;
-let racing=false;
-const race=mountRacePlayer();
+let racing=false,comparing=false;
+const info=mountMapInfo(id=>describePoint(state,cfg,racing?{race:race.context()}:
+  comparing?{mode:modes.context()}:{job:report.jobs[index]},id));
+const race=mountRacePlayer(info.update);
+const modes=mountModePlayer({redraw:drawModes,showInputs:()=>side(false),reduced});
+function drawModes(){
+  if(!$("tuning").hidden)refresh?.();
+  const r=modes.route();
+  draw({routes:[],selected:r.selected},r);
+}
 
 function controls(){
   $("toggle").textContent=playing?"Ⅱ 暫停":"▶ 播放";
@@ -101,6 +111,7 @@ function coords(id){
   return narrow.matches?[y/480*100,x/940*100]:[x/940*100,y/480*100];
 }
 function draw(job,r){
+  info.hide();
   const box=$("map");box.replaceChildren();$("vertices").replaceChildren();
   // A responsive grid can be zero-width for one resize notification.
   // ResizeObserver repeats the draw when the column expands again.
@@ -117,7 +128,8 @@ function draw(job,r){
   for(const e of cfg.edges){
     const off=!e.enabled||e.loss===100,hot=state.edges.find(l=>l.id===e.id).busy>=80;
     const styles=["link-group",e.kind,off?"wire-off":"",hot?"cross":"",r?.edgeIds.includes(e.id)?"line-used":"",!$("tuning").hidden&&part===e.id?"selected":""];
-    const g=svg("g",{"class":styles.join(" "),"data-edge":e.id});
+    const g=svg("g",{"class":styles.join(" "),"data-edge":e.id,tabindex:0,role:"button",
+      "aria-label":e.id+" · "+e.from+" ↔ "+e.to+" · "+(off?"停用":nice(e.mbps)+" Mbps")});
     const [x,y]=pixel(e.from),[u,v]=pixel(e.to);
     const group=groups.get([e.from,e.to].sort().join("/"));
     const shift=(group.indexOf(e)-(group.length-1)/2)*46*(e.from<e.to?1:-1)
@@ -128,7 +140,6 @@ function draw(job,r){
     svg("path",{d:line,class:"link-glow"},g);
     const path=svg("path",{d:line,class:"line-draw"},g);
     const hit=svg("path",{d:line,class:"line-hit"},g);
-    svg("title",{},hit).textContent=e.id+" · "+e.from+" ↔ "+e.to+" · "+(off?"停用":nice(e.mbps)+" Mbps");
     if(off||hot){
       const t=svg("text",{x:(x+u+2*mx)/4,y:(y+v+2*my)/4-6,"text-anchor":"middle","font-size":12,fill:"#ffcc9c","pointer-events":"none"},g);
       t.textContent=off?"×":nice(e.mbps)+" Mbps";
@@ -142,18 +153,21 @@ function draw(job,r){
   for(const id of ids){
     const [x,y]=coords(id),isHost=id.length===1;
     const route=job.routes.find(c=>c.id===id);
-    const dim=route?.blocker||state.disabled.has(id);
+    const host=state.nodes.find(n=>n.id===id);
+    const dim=route?.blocker||state.disabled.has(id)||host?.online===false;
     const el=add($("vertices"),"button","",[isHost?"node":"infra",dim?"muted-node":"",r?.path.includes(id)?"used":"",!$("tuning").hidden&&part===id?"active":"",id===job.selected?"chosen":""].join(" "));
     el.style.left=x+"%";el.style.top=y+"%";el.dataset.node=id;
     el.innerHTML=icon(id);
-    const attr=isHost?(id==="A"?"起點 · ":"")+state.nodes.find(n=>n.id===id).gib+" GiB":dim?"離線":({P:"AP",R:"路由",S:"交換"})[id[0]];
+    const attr=isHost?(!host.online?"離線":(id==="A"?"起點 · ":"")+
+      (comparing?Math.min(host.gib,modes.context().options.vram):host.gib)+" GiB"):dim?"離線":({P:"AP",R:"路由",S:"交換"})[id[0]];
     const info=add(el,"span");add(info,"strong",id);add(info,"small",attr);
-    el.title=label(id)+" · "+(explain(route?.blocker)??attr);
-    el.setAttribute("aria-label",el.title);
+    el.setAttribute("aria-label",label(id)+" · "+(explain(route?.blocker)??attr));
+    if(comparing&&r.hosts.includes(id))el.classList.add("chosen");
     if(!racing)el.onclick=()=>inspect(id);
     if(id===job.selected)worker=el;
   }
   if(racing){race.attach(paths);return}
+  if(comparing){modes.attach(paths,dot);return}
   phases=makePhases(job,r);
   paint();
 }
@@ -213,12 +227,17 @@ function recalc(){
   if(refresh)refresh();
 }
 function change(){
+  if(comparing){
+    cfg=configuration(state);modes.recalc();return;
+  }
   $("brief").textContent="自訂拓樸 · 設定已套用，這一批工作從頭重算。";
   for(const el of $("cases").children)el.setAttribute("aria-pressed","false");
   recalc();
 }
 function side(editor){
-  $("catalog").hidden=editor;$("tuning").hidden=!editor;
+  if(editor&&comparing)refresh?.();
+  $("catalog").hidden=editor||comparing;$("tuning").hidden=!editor;
+  $("mode-side").hidden=editor;
   $("settings").setAttribute("aria-pressed",String(editor));$("models").setAttribute("aria-pressed",String(!editor));
   for(const el of $("vertices").children)el.classList.toggle("active",editor&&el.dataset.node===part);
   for(const el of $("map").querySelectorAll(".link-group"))el.classList.toggle("selected",editor&&el.dataset.edge===part);
@@ -239,7 +258,8 @@ function edit(id){
   const root=$("editor");
   refresh=null;
   if(node||edge){
-    refresh=mountControls(root,{node,edge,requirements:state.requirements,onChange:change});
+    refresh=mountControls(root,{node,edge,requirements:state.requirements,onChange:change,
+      vramCap:comparing?()=>modes.context().options?.vram??80:null});
   }else{
     root.replaceChildren();
     const l=add(root,"label"),b=add(l,"input");b.type="checkbox";b.checked=!state.disabled.has(id);b.id="infra-online";
@@ -281,8 +301,39 @@ function routeHash(hash){
   url.hash=hash;
   try{history.replaceState(null,"",url)}catch{location.hash=hash}
 }
+function leaveSpecial(){
+  info.hide();
+  if(racing)race.close();
+  if(comparing)modes.close();
+  comparing=racing=false;
+  document.body.classList.remove("mode-view","race-mode");
+  $("open-race").setAttribute("aria-pressed","false");
+  $("open-modes").setAttribute("aria-pressed","false");
+  $("models").textContent="模型目錄";
+  $("map-title").textContent="網路拓樸";
+  $("back").textContent="上一筆";$("next").textContent="下一筆";
+}
+function openModes(fresh=false){
+  if(state&&!racing&&!comparing)stop();
+  const keep=!fresh&&!racing&&state?.nodes.length===17;
+  leaveSpecial();comparing=true;large=true;whole=false;index=0;
+  state=keep?{...state,requirements:{...state.requirements,gib:8}}:campus();
+  ids=Object.keys(campusPositions);cfg=configuration(state);
+  document.body.classList.add("mode-view");
+  $("open-modes").setAttribute("aria-pressed","true");
+  for(const id of ["campus","small"])$(id).setAttribute("aria-pressed","false");
+  $("models").textContent="執行比較";
+  $("back").textContent="上一步";$("next").textContent="下一步";
+  routeHash("#modes");
+  for(const key of ["from","to"]){
+    $(key).replaceChildren();for(const id of ids)opt($(key),id,label(id));
+  }
+  $("to").value="P1";parts();edit("A");side(false);size(1);
+  modes.open(state);
+}
 function openRace(){
-  if(!racing&&state)stop();
+  if(state&&!comparing&&!racing)stop();
+  leaveSpecial();
   racing=true;large=true;whole=false;part=null;
   state=campus();ids=Object.keys(campusPositions);cfg=configuration(state);
   document.body.classList.add("race-mode");
@@ -295,11 +346,7 @@ function openRace(){
   if(!reduced.matches)race.play();
 }
 function reset(key){
-  if(racing){
-    race.close();racing=false;
-    document.body.classList.remove("race-mode");
-    $("open-race").setAttribute("aria-pressed","false");
-  }
+  leaveSpecial();
   routeHash(large?"#campus":"");
   scenario=key;state=large?campus():setup(key);index=0;whole=false;
   ids=Object.keys(large?campusPositions:positions);
@@ -336,16 +383,18 @@ for(const [key,[name]] of Object.entries(scenarios)){
   const b=add($("cases"),"button",name);b.dataset.key=key;b.onclick=()=>reset(key);
 }
 $("open-race").onclick=openRace;
-$("toggle").onclick=()=>racing?race.toggle():playing?stop():play();
-$("restart").onclick=()=>{if(racing)return race.restart();stop();selectJob(0);play()};
-$("back").onclick=()=>{if(racing)return race.skip(-1);stop();whole=false;selectJob(index-1)};
-$("next").onclick=()=>{if(racing)return race.skip(1);stop();whole=false;selectJob(index+1)};
+$("open-modes").onclick=()=>openModes();
+const special=()=>racing?race:comparing?modes:null;
+$("toggle").onclick=()=>special()?special().toggle():playing?stop():play();
+$("restart").onclick=()=>{if(special())return special().restart();stop();selectJob(0);play()};
+$("back").onclick=()=>{if(special())return special().skip(-1);stop();whole=false;selectJob(index-1)};
+$("next").onclick=()=>{if(special())return special().skip(1);stop();whole=false;selectJob(index+1)};
 $("whole").onclick=()=>{stop();whole=!whole;selectJob(index);play()};
 $("models").onclick=()=>side(false);
 $("settings").onclick=()=>side(true);
 $("small").onclick=()=>{large=false;reset("normal")};
 $("campus").onclick=()=>{large=true;reset("normal")};
-$("reset").onclick=()=>racing?openRace():reset(scenario);
+$("reset").onclick=()=>racing?openRace():comparing?openModes(true):reset(scenario);
 $("parts").onchange=()=>edit($("parts").value);
 function size(z){
   const viewport=$("viewport"),base=viewport.clientWidth;
@@ -392,6 +441,7 @@ $("save-net").onclick=()=>{
   const link=document.createElement("a");link.href=URL.createObjectURL(file);link.download="network-simulation.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
 };
 function loadView(){
+  if(location.hash==="#modes"){openModes();return}
   if(location.hash==="#race"){openRace();return}
   large=location.hash==="#campus";
   reset("normal");
@@ -405,5 +455,6 @@ window.addEventListener("hashchange",loadView);
 window.addEventListener("resize",()=>size(zoom));
 new ResizeObserver(()=>{
   if(racing){draw({routes:[],selected:"F"});return}
+  if(comparing){drawModes();return}
   const job=report.jobs[index];draw(job,job.routes.find(r=>r.id===job.selected));
 }).observe($("canvas"));

@@ -20,7 +20,7 @@ const names={none:"無預約",reserve:"原子預約",lease:"預約 + Lease",fenc
 const colors={A:"#69b3ff",M:"#ffb578"};
 const stepDuration=2350;
 
-export function mountRacePlayer(){
+export function mountRacePlayer(onFrame=()=>{}){
   let report,mode,index,time,frame=0,prev=0,routes,paths,markers;
   const current=()=>report.runs.find(r=>r.mode===mode);
   const last=()=>current().events.length-1;
@@ -60,13 +60,12 @@ export function mountRacePlayer(){
       const id=el.dataset.node;
       if(id==="F"){
         el.querySelector("small").textContent="可借 "+capacity+" GiB";
-        el.title="GPU F · 本次開放 "+capacity+" GiB";
-        el.setAttribute("aria-label",el.title);
+        el.setAttribute("aria-label","GPU F · 本次開放 "+capacity+" GiB");
         el.classList.toggle("risk",over>0);
       }
       el.classList.toggle("speaking",actor===id||actor==="both"&&id in colors);
     }
-    mark();
+    mark();onFrame();
   }
   function mark(){
     const now=current().events[index];
@@ -97,13 +96,10 @@ export function mountRacePlayer(){
     });
     for(const el of $("vertices").children){
       const id=el.dataset.node;
-      el.tabIndex=-1;
-      el.setAttribute("role","img");
       el.classList.toggle("participant",routes.some(r=>r.path.includes(id)));
       if(id in colors){
         el.querySelector("small").textContent="排程器";
-        el.title="排程器 "+id;
-        el.setAttribute("aria-label",el.title);
+        el.setAttribute("aria-label","排程器 "+id);
       }
     }
     render();
@@ -155,6 +151,7 @@ export function mountRacePlayer(){
       $("back").textContent="上一筆";$("next").textContent="下一筆";
       $("path").classList.remove("alarm");
     },
+    context:()=>({event:current().events[index],name:names[mode],routes,capacity:report.capacity,demand:report.demand}),
     attach,play,toggle:()=>frame?stop():play(),restart:()=>{seek(0);play()},skip:n=>seek(index+n)
   };
 }
